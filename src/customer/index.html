@@ -677,6 +677,10 @@
     } catch (e) {
         console.error("Customer fetch menu error:", e);
     }
+    customerMenuItems = items;
+        if (typeof renderCustomerMenu === 'function') {
+        renderCustomerMenu(customerMenuItems);
+    }
 }
 
         function renderMenuUI(menuObj) {
@@ -1346,6 +1350,12 @@
     }
 
     fetchMenuExample();
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        if (typeof fetchMenuItems === 'function') {
+        fetchMenuItems();
+        }
+    });
 </script>
 </body>
 </html>
