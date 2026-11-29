@@ -649,37 +649,50 @@
         // 3. LIVE MENU RENDERER (FROM PostgreSQL)
         async function fetchMenuItems() {
     try {
-        const res = await fetch(`${API_BASE_URL}/api/menu`, { 
-            headers: { 
-                'x-restaurant-id': RESTAURANT_ID,
-                'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-            } 
-        });
-        
-        if (res.ok) {
-            const data = await res.json();
-            
-            // Backend theke array ba object ja-i asuk take নিরাপদে handle kora
-            const items = Array.isArray(data) ? data : (data.menu || data.data || data.items || []);
-            
+        const baseUrl = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : 'http://localhost:5000';
+        const restId = typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '';
+
+        const headers = {
+            'Content-Type': 'application/json'
+        };
+        if (restId) {
+            headers['x-restaurant-id'] = restId;
+        }
+        const token = localStorage.getItem('token');
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
+
+        const res = await fetch(`${baseUrl}/api/menu`, { headers });
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        const items = Array.isArray(data) ? data : (data.menu || data.items || data.data || []);
+
+        if (typeof rawMenuItems !== 'undefined') {
             rawMenuItems = {};
             items.forEach(item => {
-                if (item && item.id) {
+                if (item && item.id !== undefined) {
                     rawMenuItems[item.id] = item;
                 }
             });
-            
-            // Customer menu UI render function call kora
-            if (typeof renderMenuUI === 'function') {
-                renderMenuUI(rawMenuItems);
-            }
         }
-    } catch (e) {
-        console.error("Customer fetch menu error:", e);
-    }
-    customerMenuItems = items;
+
+        if (typeof customerMenuItems !== 'undefined') {
+            customerMenuItems = items;
+        }
+
         if (typeof renderCustomerMenu === 'function') {
-        renderCustomerMenu(customerMenuItems);
+            renderCustomerMenu(items);
+        } else if (typeof renderMenu === 'function') {
+            renderMenu(items);
+        } else if (typeof renderMenuItems === 'function') {
+            renderMenuItems(items);
+        }
+    } catch (err) {
+        console.error("Menu fetch error:", err);
     }
 }
 
