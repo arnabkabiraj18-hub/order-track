@@ -183,7 +183,7 @@
 
     <!-- KITCHEN ENGINE WITH API & SOCKET.IO -->
     <script>
-        const API_BASE_URL = "http://localhost:5000";
+        const API_BASE_URL = window.location.origin;
         const RESTAURANT_ID = sessionStorage.getItem('CV_DEVICE_REST_ID') || "REST_001";
 
         let rawOrders = {};
@@ -622,29 +622,21 @@ if (typeof io === 'function') {
             }
         }
     </script>
-    <script type="module">
+<script type="module">
     import { api } from '../api.js';
 
-    const REST_ID = 'REST_তোমার_আসল_আইডি_এখানে_দাও';
+    const activeRestId = (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
+        ? RESTAURANT_ID
+        : (localStorage.getItem('restaurantId') || 'REST_001');
 
     async function loadKitchenOrders() {
         try {
-            const data = await api.getKitchenOrders(REST_ID);
-            console.log("Kitchen Orders:", data);
-            
-            const container = document.getElementById('kitchen-orders-container');
-            if (container && data.success) {
-                container.innerHTML = '';
-                data.orders.forEach(order => {
-                    container.innerHTML += `
-                        <div class="order-card" style="border: 1px solid #ccc; padding: 10px; margin-bottom: 10px;">
-                            <h3>Table: ${order.table_no} | Order ID: ${order.id}</h3>
-                            <p>Status: <strong>${order.status}</strong></p>
-                            <button onclick="updateStatus('${order.id}', 'Preparing')">Mark Preparing</button>
-                            <button onclick="updateStatus('${order.id}', 'Ready')">Mark Ready</button>
-                        </div>
-                    `;
-                });
+            if (api && typeof api.getKitchenOrders === 'function') {
+                const data = await api.getKitchenOrders(activeRestId);
+                console.log("Kitchen Orders:", data);
+            }
+            if (typeof fetchLiveOrders === 'function') {
+                await fetchLiveOrders();
             }
         } catch (err) {
             console.error("Error loading kitchen orders:", err.message);
@@ -653,17 +645,22 @@ if (typeof io === 'function') {
 
     window.updateStatus = async function(orderId, newStatus) {
         try {
-            await api.updateOrderStatus(orderId, newStatus);
-            alert("Order status updated to " + newStatus);
-            loadKitchenOrders();
+            if (api && typeof api.updateOrderStatus === 'function') {
+                await api.updateOrderStatus(orderId, newStatus);
+            }
+            if (typeof fetchLiveOrders === 'function') {
+                await fetchLiveOrders();
+            }
         } catch (err) {
             alert("Failed to update status: " + err.message);
         }
-    }
+    };
 
-    // প্রতি ৫ সেকেন্ড পর পর পেজ রিফ্রেশ না করে অটো লাইভ অর্ডার ফেচ করা
-    setInterval(loadKitchenOrders, 5000);
-    loadKitchenOrders();
+    setInterval(() => {
+        if (typeof fetchLiveOrders === 'function') {
+            fetchLiveOrders();
+        }
+    }, 5000);
 </script>
 
 <script>
@@ -681,9 +678,9 @@ if ('serviceWorker' in navigator) {
 <script>
 let appSocket = null;
 
-if (typeof io === 'function') {
+if (typeof io === 'function' && window.ENABLE_SOCKET === true) {
     try {
-        appSocket = io('https://order-track-q1bw.onrender.com', {
+        appSocket = io(API_BASE_URL, {
             reconnection: true,
             reconnectionAttempts: 3,
             reconnectionDelay: 1000,
