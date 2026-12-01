@@ -235,26 +235,44 @@
         }
 
         async function verifyKitchenPin() {
-            const enteredPin = document.getElementById('inputKitchenPin').value.trim();
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/pins`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                const data = await res.json();
-                const validPin = data.kitchen_pin || '888888';
-                if (enteredPin === validPin) {
-                    document.getElementById('kitchenAuthScreen').style.display = 'none';
-                    sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
-                } else {
-                    alert("❌ ভুল পিন! সঠিক পিন দিন।");
-                }
-            } catch(e) {
-                if (enteredPin === '888888' || enteredPin === '') {
-                    document.getElementById('kitchenAuthScreen').style.display = 'none';
-                    sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
-                } else {
-                    alert("❌ ভুল পিন!");
-                }
+    const enteredPin = document.getElementById('inputKitchenPin').value.trim();
+
+    if (!enteredPin) {
+        alert("❌ পিন দিন!");
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/pins`, {
+            headers: {
+                'Content-Type': 'application/json',
+                ...(typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID ? { 'x-restaurant-id': RESTAURANT_ID } : {})
             }
+        });
+        const data = await res.json();
+        const validPin = String(data.kitchen_pin || '888888');
+
+        if (enteredPin === validPin) {
+            document.getElementById('kitchenAuthScreen').style.display = 'none';
+            sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
+            if (typeof fetchAllKitchenData === 'function') {
+                fetchAllKitchenData();
+            }
+        } else {
+            alert("❌ ভুল পিন! সঠিক পিন দিন।");
         }
+    } catch (e) {
+        if (enteredPin === '888888') {
+            document.getElementById('kitchenAuthScreen').style.display = 'none';
+            sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
+            if (typeof fetchAllKitchenData === 'function') {
+                fetchAllKitchenData();
+            }
+        } else {
+            alert("❌ ভুল পিন! সঠিক পিন দিন।");
+        }
+    }
+}
 
         let socket = null;
 
