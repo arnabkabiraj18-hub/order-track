@@ -647,6 +647,7 @@
         }
 
         // 3. LIVE MENU RENDERER (FROM PostgreSQL)
+      
         async function fetchMenuItems() {
     try {
         const baseUrl = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : 'http://localhost:5000';
@@ -684,18 +685,13 @@
             customerMenuItems = items;
         }
 
-        if (typeof renderCustomerMenu === 'function') {
-            renderCustomerMenu(items);
-        } else if (typeof renderMenu === 'function') {
-            renderMenu(items);
-        } else if (typeof renderMenuItems === 'function') {
-            renderMenuItems(items);
+        if (typeof renderMenuUI === 'function') {
+        renderMenuUI(rawMenuItems);
         }
-    } catch (err) {
+        } catch (err) {
         console.error("Menu fetch error:", err);
+        }
     }
-}
-
         function renderMenuUI(menuObj) {
             const menuContainer = document.getElementById('menuListContainer');
             const categoriesContainer = document.getElementById('categoryContainer');
@@ -1365,9 +1361,7 @@
     fetchMenuExample();
     
     document.addEventListener('DOMContentLoaded', () => {
-        if (typeof fetchMenuItems === 'function') {
         fetchMenuItems();
-        }
     });
 </script>
 </body>
