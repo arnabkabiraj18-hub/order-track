@@ -256,17 +256,50 @@
             }
         }
 
-        const socket = io(API_BASE_URL);
+        let socket = null;
 
-        socket.on('connect', () => {
-            socket.emit('join_restaurant', RESTAURANT_ID);
-            fetchAllKitchenData();
+if (typeof io === 'function') {
+    try {
+        socket = io(API_BASE_URL, {
+            reconnectionAttempts: 3,
+            timeout: 4000
         });
 
-        socket.on('new_order_placed', () => { fetchLiveOrders(); playGentleChime(); });
-        socket.on('order_status_updated', () => { fetchLiveOrders(); });
-        socket.on('menu_updated', () => { fetchMenuItems(); });
-        socket.on('branding_updated', () => { fetchBranding(); });
+        socket.on('connect', () => {
+            if (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID) {
+                socket.emit('join_restaurant', RESTAURANT_ID);
+            }
+            if (typeof fetchAllKitchenData === 'function') {
+                fetchAllKitchenData();
+            }
+        });
+
+        socket.on('new_order_placed', () => {
+            if (typeof fetchLiveOrders === 'function') fetchLiveOrders();
+            if (typeof playGentleChime === 'function') playGentleChime();
+        });
+
+        socket.on('order_status_updated', () => {
+            if (typeof fetchLiveOrders === 'function') fetchLiveOrders();
+        });
+
+        socket.on('menu_updated', () => {
+            if (typeof fetchMenuItems === 'function') fetchMenuItems();
+        });
+
+        socket.on('branding_updated', () => {
+            if (typeof fetchBranding === 'function') fetchBranding();
+        });
+
+        socket.on('connect_error', () => {
+            if (typeof fetchAllKitchenData === 'function') {
+                fetchAllKitchenData();
+            }
+        });
+    } catch (err) {
+        socket = null;
+    }
+}
 
         async function fetchAllKitchenData() {
             await fetchBranding();
@@ -646,23 +679,39 @@ if ('serviceWorker' in navigator) {
  <script src="/socket.io/socket.io.js"></script>
 
 <script>
-    const appSocket = io('https://order-track-qibw.onrender.com', {
-        reconnection: true,
-        reconnectionAttempts: Infinity,
-        reconnectionDelay: 1000,
-        reconnectionDelayMax: 5000,
-        timeout: 20000
-    });
+let appSocket = null;
 
-    appSocket.on('connect', () => {
-        console.log('✅ রিয়েল-টাইম সার্ভারের সাথে সংযুক্ত!');
-        const restId = localStorage.getItem('restaurantId');
-        if (restId) appSocket.emit('join_restaurant', restId);
-    });
+if (typeof io === 'function') {
+    try {
+        appSocket = io('https://order-track-q1bw.onrender.com', {
+            reconnection: true,
+            reconnectionAttempts: 3,
+            reconnectionDelay: 1000,
+            reconnectionDelayMax: 5000,
+            timeout: 8000
+        });
 
-    appSocket.on('disconnect', (reason) => {
-        console.warn('⚠️ ইন্টারনেট কানেকশন স্লো বা বিচ্ছিন্ন: ', reason);
-    });
+        appSocket.on('connect', () => {
+            console.log('🟢 রিয়েল-টাইম সার্ভারের সাথে সংযুক্ত');
+            const restId = localStorage.getItem('restaurantId') || (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
+            if (restId) appSocket.emit('join_restaurant', restId);
+        });
+
+        appSocket.on('disconnect', (reason) => {
+            console.warn('⚠️ রিয়েল-টাইম সংযোগ ছিন্ন বা বিচ্ছিন্ন:', reason);
+        });
+
+        appSocket.on('connect_error', () => {});
+    } catch (err) {
+        appSocket = null;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof fetchAllKitchenData === 'function') {
+        fetchAllKitchenData();
+    }
+});
 </script>
 </body>
 </html>
