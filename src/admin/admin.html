@@ -1301,9 +1301,7 @@
             : (localStorage.getItem('restaurantId') || sessionStorage.getItem('CV_DEVICE_REST_ID') || '');
 
         const headers = { 'Content-Type': 'application/json' };
-        if (restId) {
-            headers['x-restaurant-id'] = restId;
-        }
+        if (restId) headers['x-restaurant-id'] = restId;
 
         const res = await fetch(`${baseUrl}/api/pins`, { headers });
         if (!res.ok) {
@@ -1315,23 +1313,26 @@
         const pins = data && data.pins ? data.pins : data;
         if (!pins) return;
 
-        const kitchenEl = document.getElementById('settingsKitchenPin');
-        const waiterEl = document.getElementById('settingsWaiterPin');
-        const billingEl = document.getElementById('settingsBillingPin');
+        const applyPins = () => {
+            const kEl = document.getElementById('settingsKitchenPin');
+            const wEl = document.getElementById('settingsWaiterPin');
+            const bEl = document.getElementById('settingsBillingPin');
 
-        if (kitchenEl && pins.kitchen_pin !== undefined && pins.kitchen_pin !== null) {
-            kitchenEl.value = pins.kitchen_pin;
-        }
-        if (waiterEl && pins.waiter_pin !== undefined && pins.waiter_pin !== null) {
-            waiterEl.value = pins.waiter_pin;
-        }
-        if (billingEl && pins.billing_pin !== undefined && pins.billing_pin !== null) {
-            billingEl.value = pins.billing_pin;
-        }
+            if (kEl && pins.kitchen_pin) kEl.value = pins.kitchen_pin;
+            if (wEl && pins.waiter_pin) wEl.value = pins.waiter_pin;
+            if (bEl && pins.billing_pin) bEl.value = pins.billing_pin;
+        };
+
+        applyPins();
+        setTimeout(applyPins, 400);
     } catch (e) {
         console.error('fetchStaffPins error:', e);
     }
 }
+
+window.addEventListener('load', () => {
+    fetchStaffPins();
+});
         
         async function saveStaffPinsFromSettings() {
     const k = document.getElementById('settingsKitchenPin').value.trim();
