@@ -1291,38 +1291,95 @@
         }
 
         async function fetchStaffPins() {
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/pins`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                if(res.ok) {
-                    const pins = await res.json();
-                    if(pins) {
-                        if(pins.kitchen_pin) document.getElementById('settingsKitchenPin').value = pins.kitchen_pin;
-                        if(pins.waiter_pin) document.getElementById('settingsWaiterPin').value = pins.waiter_pin;
-                        if(pins.billing_pin) document.getElementById('settingsBillingPin').value = pins.billing_pin;
-                    }
-                }
-            } catch(e) {}
+    try {
+        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost'))
+            ? API_BASE_URL
+            : window.location.origin;
+
+        const restId = (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
+            ? RESTAURANT_ID
+            : (localStorage.getItem('restaurantId') || sessionStorage.getItem('CV_DEVICE_REST_ID') || '');
+
+        const headers = { 'Content-Type': 'application/json' };
+        if (restId) {
+            headers['x-restaurant-id'] = restId;
         }
 
+        const res = await fetch(`${baseUrl}/api/pins`, { headers });
+        if (!res.ok) {
+            console.warn('Pins fetch failed with status:', res.status);
+            return;
+        }
+
+        const data = await res.json();
+        const pins = data && data.pins ? data.pins : data;
+        if (!pins) return;
+
+        const kitchenEl = document.getElementById('settingsKitchenPin');
+        const waiterEl = document.getElementById('settingsWaiterPin');
+        const billingEl = document.getElementById('settingsBillingPin');
+
+        if (kitchenEl && pins.kitchen_pin !== undefined && pins.kitchen_pin !== null) {
+            kitchenEl.value = pins.kitchen_pin;
+        }
+        if (waiterEl && pins.waiter_pin !== undefined && pins.waiter_pin !== null) {
+            waiterEl.value = pins.waiter_pin;
+        }
+        if (billingEl && pins.billing_pin !== undefined && pins.billing_pin !== null) {
+            billingEl.value = pins.billing_pin;
+        }
+    } catch (e) {
+        console.error('fetchStaffPins error:', e);
+    }
+}
+        
         async function saveStaffPinsFromSettings() {
-            const k = document.getElementById('settingsKitchenPin').value.trim();
-            const w = document.getElementById('settingsWaiterPin').value.trim();
-            const b = document.getElementById('settingsBillingPin').value.trim();
+    const k = document.getElementById('settingsKitchenPin').value.trim();
+    const w = document.getElementById('settingsWaiterPin').value.trim();
+    const b = document.getElementById('settingsBillingPin').value.trim();
 
-            if (k.length !== 6 || w.length !== 6 || b.length !== 6 || isNaN(k) || isNaN(w) || isNaN(b)) {
-                alert("⚠️ সতর্কতা: কিচেন, ওয়েটার এবং বিলিং পিন ঠিক ৬ সংখ্যার হতে হবে!");
-                return;
-            }
+    if (!/^\d{6}$/.test(k) || !/^\d{6}$/.test(w) || !/^\d{6}$/.test(b)) {
+        alert("⚠️ সতর্কতা: কিচেন, ওয়েটার এবং বিলিং পিন ঠিক ৬ সংখ্যার হতে হবে!");
+        return;
+    }
 
-            try {
-                await fetch(`${API_BASE_URL}/api/pins`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'x-restaurant-id': RESTAURANT_ID },
-                    body: JSON.stringify({ kitchen_pin: k, waiter_pin: w, billing_pin: b })
-                });
-                alert("🔒 6-Digit Staff & Billing PINs Updated!");
-            } catch(e) { alert("Failed to save PINs."); }
+    try {
+        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost'))
+            ? API_BASE_URL
+            : window.location.origin;
+
+        const restId = (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
+            ? RESTAURANT_ID
+            : (localStorage.getItem('restaurantId') || sessionStorage.getItem('CV_DEVICE_REST_ID') || '');
+
+        const headers = { 'Content-Type': 'application/json' };
+        if (restId) headers['x-restaurant-id'] = restId;
+
+        const token = localStorage.getItem('token');
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        const res = await fetch(`${baseUrl}/api/pins`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ kitchen_pin: k, waiter_pin: w, billing_pin: b })
+        });
+
+        if (!res.ok) {
+            const errText = await res.text();
+            console.error('PIN save failed:', res.status, errText);
+            alert(`❌ Save hoyni! Server Error (${res.status}): ${errText}`);
+            return;
         }
+
+        alert("🔒 6-Digit Staff & Billing PINs Updated!");
+        if (typeof fetchStaffPins === 'function') {
+            await fetchStaffPins();
+        }
+    } catch (e) {
+        console.error('PIN save network error:', e);
+        alert("❌ Failed to save PINs.");
+    }
+}
 
         async function fetchDashboardOrders() {
             try {
