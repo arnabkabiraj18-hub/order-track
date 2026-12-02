@@ -127,3 +127,11 @@ CREATE INDEX IF NOT EXISTS idx_orders_resto ON orders(restaurant_id);
 -- =========================================================================
 CREATE INDEX IF NOT EXISTS idx_orders_status_resto ON orders(restaurant_id, status);
 CREATE INDEX IF NOT EXISTS idx_otps_expires ON phone_otps(expires_at);
+
+-- =========================================================================
+----- LITCHEN PIN, WAITER PIN, BILLING PIN-----
+-- =========================================================================
+ALTER TABLE restaurants
+ADD COLUMN IF NOT EXISTS kitchen_pin VARCHAR(6) DEFAULT '888888',
+ADD COLUMN IF NOT EXISTS waiter_pin VARCHAR(6) DEFAULT '888888',
+ADD COLUMN IF NOT EXISTS billing_pin VARCHAR(6) DEFAULT '888888';

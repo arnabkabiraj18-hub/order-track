@@ -1124,6 +1124,98 @@ app.post('/api/waiter/orders', verifySubscription, async (req, res) => {
     }
 });
 
+// GET /api/pins - রেস্তোরাঁর কিচেন, ওয়েটার ও বিলিং পিন আনা
+app.get('/api/pins', async (req, res) => {
+    try {
+        const restId = (
+            req.headers['x-restaurant-id'] ||
+            req.query.restaurantId ||
+            req.query.restaurant_id ||
+            ''
+        ).toString().trim();
+
+        if (!restId) {
+            return res.status(400).json({ error: 'Restaurant ID is required' });
+        }
+
+        const result = await pool.query(
+            `SELECT kitchen_pin, waiter_pin, billing_pin
+             FROM restaurants
+             WHERE id = $1`,
+            [restId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Restaurant not found' });
+        }
+
+        const row = result.rows[0];
+        return res.json({
+            kitchen_pin: row.kitchen_pin || '888888',
+            waiter_pin: row.waiter_pin || '888888',
+            billing_pin: row.billing_pin || '888888'
+        });
+    } catch (err) {
+        console.error('GET /api/pins error:', err);
+        return res.status(500).json({ error: 'Failed to load staff PINs' });
+    }
+});
+
+// POST /api/pins - ৬ সংখ্যার কিচেন, ওয়েটার ও বিলিং পিন ডাটাবেসে সেভ করা
+app.post('/api/pins', async (req, res) => {
+    try {
+        const restId = (
+            req.headers['x-restaurant-id'] ||
+            req.body.restaurantId ||
+            req.body.restaurant_id ||
+            ''
+        ).toString().trim();
+
+        const kitchenPin = String(req.body.kitchen_pin || '').trim();
+        const waiterPin = String(req.body.waiter_pin || '').trim();
+        const billingPin = String(req.body.billing_pin || '').trim();
+
+        if (!restId) {
+            return res.status(400).json({ error: 'Restaurant ID is required' });
+        }
+
+        const sixDigitRegex = /^\d{6}$/;
+        if (
+            !sixDigitRegex.test(kitchenPin) ||
+            !sixDigitRegex.test(waiterPin) ||
+            !sixDigitRegex.test(billingPin)
+        ) {
+            return res.status(400).json({
+                error: 'Kitchen, Waiter, and Billing PINs must each be exactly 6 digits'
+            });
+        }
+
+        const updated = await pool.query(
+            `UPDATE restaurants
+             SET kitchen_pin = $1,
+                 waiter_pin = $2,
+                 billing_pin = $3
+             WHERE id = $4
+             RETURNING id, kitchen_pin, waiter_pin, billing_pin`,
+            [kitchenPin, waiterPin, billingPin, restId]
+        );
+
+        if (updated.rows.length === 0) {
+            return res.status(404).json({ error: 'Restaurant not found' });
+        }
+
+        return res.json({
+            success: true,
+            kitchen_pin: updated.rows[0].kitchen_pin,
+            waiter_pin: updated.rows[0].waiter_pin,
+            billing_pin: updated.rows[0].billing_pin
+        });
+    } catch (err) {
+        console.error('POST /api/pins error:', err);
+        return res.status(500).json({ error: 'Failed to save staff PINs' });
+    }
+});
+
 // ================= SOCKET.IO REALTIME ROOMS =================
 io.on('connection', (socket) => {
     socket.on('join_restaurant', (restaurantId) => {
