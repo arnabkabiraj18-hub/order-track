@@ -184,7 +184,10 @@
     <!-- KITCHEN ENGINE WITH API & SOCKET.IO -->
     <script>
         const API_BASE_URL = window.location.origin;
-        const RESTAURANT_ID = sessionStorage.getItem('CV_DEVICE_REST_ID') || "REST_001";
+        let RESTAURANT_ID =
+        new URLSearchParams(window.location.search).get('restId') ||
+        localStorage.getItem('KITCHEN_RESTAURANT_ID') ||
+        '';
 
         let rawOrders = {};
         let rawMenuItems = {};
@@ -195,123 +198,176 @@
             document.getElementById('kitchenAuthScreen').style.display = 'none';
         }
 
-       function switchToPinView() {
-    const emailView = document.getElementById('authEmailPasswordView');
-    const pinView = document.getElementById('authPinView');
-    const subtitle = document.getElementById('authSubtitle');
-
-    if (emailView) emailView.classList.add('hidden');
-    if (pinView) pinView.classList.remove('hidden');
-    if (subtitle) subtitle.innerText = "অ্যাডমিন প্যানেল থেকে সেট করা ৬-ডিজিট পিন দিন:";
-}
-
-function switchToEmailView() {
-    const emailView = document.getElementById('authEmailPasswordView');
-    const pinView = document.getElementById('authPinView');
-    const subtitle = document.getElementById('authSubtitle');
-
-    if (pinView) pinView.classList.add('hidden');
-    if (emailView) emailView.classList.remove('hidden');
-    if (subtitle) subtitle.innerText = "প্রথমবার রেজিস্টার্ড ফোন/ইমেল ও পাসওয়ার্ড দিন";
-}
-
-        const KITCHEN_DEVICE_AUTH_KEY = 'KITCHEN_DEVICE_AUTH_EXPIRY';
+const KITCHEN_LAST_ACTIVE_KEY = 'KITCHEN_LAST_ACTIVE_AT';
+const KITCHEN_REST_ID_KEY = 'KITCHEN_RESTAURANT_ID';
 const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
 
-function hasValidKitchenDeviceAuth() {
-    const expiryRaw = localStorage.getItem(KITCHEN_DEVICE_AUTH_KEY);
-    if (!expiryRaw) return false;
+function getApiBaseUrl() {
+    return (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost'))
+        ? API_BASE_URL
+        : window.location.origin;
+}
 
-    const expiryTime = Number(expiryRaw);
-    if (Number.isNaN(expiryTime) || Date.now() > expiryTime) {
-        localStorage.removeItem(KITCHEN_DEVICE_AUTH_KEY);
+function touchKitchenLastActive() {
+    localStorage.setItem(KITCHEN_LAST_ACTIVE_KEY, String(Date.now()));
+}
+
+function getActiveKitchenRestId() {
+    const urlRestId = new URLSearchParams(window.location.search).get('restId');
+    if (urlRestId) {
+        localStorage.setItem(KITCHEN_REST_ID_KEY, urlRestId);
+        RESTAURANT_ID = urlRestId;
+        return urlRestId;
+    }
+    const saved = localStorage.getItem(KITCHEN_REST_ID_KEY) || '';
+    if (saved) {
+        RESTAURANT_ID = saved;
+        return saved;
+    }
+    return '';
+}
+
+function hasValidKitchenDeviceAuth() {
+    const lastActive = Number(localStorage.getItem(KITCHEN_LAST_ACTIVE_KEY) || 0);
+    const savedRestId = getActiveKitchenRestId();
+
+    // Kokhono login na korle ba tana 15 din khola na hole expire hobe
+    if (!savedRestId || !lastActive || (Date.now() - lastActive) > FIFTEEN_DAYS_MS) {
+        localStorage.removeItem(KITCHEN_LAST_ACTIVE_KEY);
+        localStorage.removeItem(KITCHEN_REST_ID_KEY);
+        RESTAURANT_ID = '';
         return false;
     }
     return true;
 }
 
-function showKitchenPinStep() {
-    // প্রথমবার লগইন হয়ে গেলে: লগইন ফর্ম লুকিয়ে শুধু PIN ইনপুট দেখানোর ব্যবস্থা
-    const loginBox = document.getElementById('firstTimeLoginBox'); // থাকলে hide হবে
-    const pinBox = document.getElementById('kitchenPinBox');         // থাকলে show হবে
-    const authScreen = document.getElementById('kitchenAuthScreen');
-
-    if (loginBox) loginBox.style.display = 'none';
-    if (pinBox) pinBox.style.display = 'block';
-    if (authScreen) authScreen.style.display = 'flex';
+function switchToPinView() {
+    document.getElementById('authEmailPasswordView')?.classList.add('hidden');
+    document.getElementById('authPinView')?.classList.remove('hidden');
+    const sub = document.getElementById('authSubtitle');
+    if (sub) sub.innerText = "অ্যাডমিন প্যানেল থেকে সেট করা ৬-ডিজিট পিন দিন:";
 }
 
-function initKitchenAuthView() {
-    const authScreen = document.getElementById('kitchenAuthScreen');
-    const loginBox = document.getElementById('firstTimeLoginBox');
-    const pinBox = document.getElementById('kitchenPinBox');
+function switchToEmailView() {
+    document.getElementById('authPinView')?.classList.add('hidden');
+    document.getElementById('authEmailPasswordView')?.classList.remove('hidden');
+    const sub = document.getElementById('authSubtitle');
+    if (sub) sub.innerText = "প্রথমবার রেজিস্টার্ড ফোন/ইমেল ও পাসওয়ার্ড দিন";
+}
 
+function initKitchenAuthScreen() {
+    const authScreen = document.getElementById('kitchenAuthScreen');
     if (!authScreen) return;
 
+    authScreen.style.display = 'flex';
     if (hasValidKitchenDeviceAuth()) {
-        // ১৫ দিনের মধ্যে থাকলে আর ফোন/পাসওয়ার্ড চাইবে না — সরাসরি PIN চাইবে
-        authScreen.style.display = 'flex';
-        if (loginBox) loginBox.style.display = 'none';
-        if (pinBox) pinBox.style.display = 'block';
+        switchToPinView();
     } else {
-        // প্রথমবার বা ১৫ দিন পার হয়ে গেলে ফোন ও পাসওয়ার্ড লগইন দেখাবে
-        authScreen.style.display = 'flex';
-        if (loginBox) loginBox.style.display = 'block';
-        if (pinBox) pinBox.style.display = 'none';
+        switchToEmailView();
     }
 }
 
 async function verifyFirstTimeLogin() {
-    const emailEl = document.getElementById('inputAuthEmail');
-    const passEl = document.getElementById('inputAuthPass');
-
-    const emailOrPhone = emailEl ? emailEl.value.trim() : '';
-    const password = passEl ? passEl.value.trim() : '';
+    const emailOrPhone = document.getElementById('inputAuthEmail')?.value.trim() || '';
+    const password = document.getElementById('inputAuthPass')?.value.trim() || '';
 
     if (!emailOrPhone || !password) {
         alert("দয়া করে ইমেল/ফোন ও পাসওয়ার্ড লিখুন।");
         return;
     }
 
-    const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost'))
-        ? API_BASE_URL
-        : window.location.origin;
-
-    const restId = (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
-        ? RESTAURANT_ID
-        : (localStorage.getItem('restaurantId') || sessionStorage.getItem('CV_DEVICE_REST_ID') || '');
-
     try {
-        const headers = { 'Content-Type': 'application/json' };
-        if (restId) {
-            headers['x-restaurant-id'] = restId;
-        }
-
-        const res = await fetch(`${baseUrl}/api/auth/login`, {
+        const res = await fetch(`${getApiBaseUrl()}/api/auth/login`, {
             method: 'POST',
-            headers,
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ identifier: emailOrPhone, password })
         });
 
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            alert("❌ লগইন ব্যর্থ হয়েছে! সঠিক তথ্য দিন।");
+            alert(data.error || "❌ লগইন ব্যর্থ হয়েছে! সঠিক তথ্য দিন।");
             return;
         }
 
-        // ১৫ দিনের মেয়াদ সেভ করা হলো
-        localStorage.setItem(KITCHEN_DEVICE_AUTH_KEY, String(Date.now() + FIFTEEN_DAYS_MS));
-        alert("✅ ডিভাইস ১৫ দিনের জন্য লগইন হয়েছে! এখন কিচেন পিন দিন।");
-        showKitchenPinStep();
+        const realRestId =
+            data.restaurant_id ||
+            data.restaurantId ||
+            data.restaurant?.id ||
+            data.user?.restaurant_id ||
+            data.user?.restaurantId ||
+            data.id ||
+            '';
+
+        if (!realRestId) {
+            console.error('Login response-e restaurant_id nei:', data);
+            alert("❌ সার্ভার থেকে Restaurant ID পাওয়া যায়নি।");
+            return;
+        }
+
+        RESTAURANT_ID = String(realRestId);
+        localStorage.setItem(KITCHEN_REST_ID_KEY, RESTAURANT_ID);
+        touchKitchenLastActive(); // Prothombar login-er somoy time save holo
+
+        switchToPinView();
     } catch (e) {
         console.error('verifyFirstTimeLogin error:', e);
-        alert("❌ সার্ভারে সংযোগ করা যাচ্ছে না। আবার চেষ্টা করুন।");
+        alert("❌ সার্ভারে সংযোগ করা যাচ্ছে না।");
+    }
+}
+
+async function verifyKitchenPin() {
+    const enteredPin = document.getElementById('inputKitchenPin')?.value.trim() || '';
+    if (!enteredPin) {
+        alert("❌ পিন দিন!");
+        return;
+    }
+
+    if (!hasValidKitchenDeviceAuth()) {
+        alert("⚠️ ১৫ দিনের বেশি সময় খোলা হয়নি! আবার ফোন/ইমেল ও পাসওয়ার্ড দিয়ে লগইন করুন।");
+        switchToEmailView();
+        return;
+    }
+
+    const restId = getActiveKitchenRestId();
+
+    try {
+        const res = await fetch(`${getApiBaseUrl()}/api/pins`, {
+            headers: {
+                'Content-Type': 'application/json',
+                'x-restaurant-id': restId
+            }
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            console.error('GET /api/pins failed:', res.status, data);
+            alert(`❌ পিন যাচাই করা যায়নি (${res.status}): ${data.error || 'Server error'}`);
+            return;
+        }
+
+        const pinObj = data.pins || data;
+        const validPin = String(pinObj.kitchen_pin || '').trim();
+
+        if (enteredPin === validPin) {
+            touchKitchenLastActive(); // Protibar PIN diye khullei 15 diner timer reset hobe
+            const authScreen = document.getElementById('kitchenAuthScreen');
+            if (authScreen) authScreen.style.display = 'none';
+            sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
+            if (typeof fetchAllKitchenData === 'function') {
+                fetchAllKitchenData();
+            }
+        } else {
+            alert("❌ ভুল পিন! সঠিক পিন দিন।");
+        }
+    } catch (e) {
+        console.error('verifyKitchenPin error:', e);
+        alert("❌ নেটওয়ার্ক সমস্যা! আবার চেষ্টা করুন।");
     }
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-    initKitchenAuthView();
+    initKitchenAuthScreen();
 });
-
 
         async function verifyKitchenPin() {
     const pinInput = document.getElementById('inputKitchenPin');
