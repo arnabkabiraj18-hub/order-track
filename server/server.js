@@ -544,27 +544,60 @@ app.get('/api/public/menu/:restaurantId', async (req, res) => {
     }
 });
 
-app.post('/api/public/orders', async (req, res) => {
-    const { restaurantId, tableNo, items, customerName, customerPhone } = req.body;
-    if (!restaurantId || !tableNo || !items) {
+app.post(['/api/orders', '/api/public/orders'], async (req, res) => {
+    const restaurantId =
+        req.body.restaurantId ||
+        req.body.restaurant_id ||
+        req.headers['x-restaurant-id'];
+
+    const tableNo =
+        req.body.tableNo ??
+        req.body.table_no ??
+        req.body.table ??
+        'Counter';
+
+    const customerName = req.body.customerName || req.body.customer_name || 'Guest';
+    const customerPhone = req.body.customerPhone || req.body.customer_phone || 'N/A';
+
+    // Array hisebe items ele seta nebe, ar single item pathaleo handle korbe
+    let items = req.body.items;
+    if (!Array.isArray(items) || items.length === 0) {
+        if (req.body.item_name || req.body.name) {
+            items = [{
+                name: req.body.item_name || req.body.name,
+                qty: req.body.qty || req.body.quantity || 1,
+                price: req.body.price
+            }];
+        }
+    }
+
+    if (!restaurantId || !items || items.length === 0) {
         return res.status(400).json({ error: "Missing required order data!" });
     }
 
     try {
         const insertedOrders = [];
         for (const item of items) {
+            const itemName = item.name || item.item_name || 'Item';
+            const qty = Number(item.qty || item.quantity || 1);
+            const unitPrice = Number(item.price ?? 50);
+
             const result = await pool.query(
                 `INSERT INTO orders (restaurant_id, table_no, item_name, qty, price, status, payment, customer_name, customer_phone)
                  VALUES ($1, $2, $3, $4, $5, 'Pending', 'Unpaid', $6, $7) RETURNING *`,
-                [restaurantId, tableNo, item.name, item.qty || 1, (item.price || 50) * (item.qty || 1), customerName || 'Guest', customerPhone || 'N/A']
+                [restaurantId, String(tableNo), itemName, qty, unitPrice * qty, customerName, customerPhone]
             );
             insertedOrders.push(result.rows[0]);
         }
 
-        io.to(`resto_${restaurantId}`).emit('new_order_placed', { tableNo, orders: insertedOrders });
+        if (typeof io !== 'undefined') {
+            io.to(`resto_${restaurantId}`).emit('new_order_placed', { tableNo, orders: insertedOrders });
+        }
+
         res.status(201).json({ success: true, orders: insertedOrders });
     } catch (err) {
-        res.status(500).json({ error: "Order placement error." });
+        console.error('Order placement error:', err);
+        res.status(500).json({ error: "Order placement error.", details: err.message });
     }
 });
 
