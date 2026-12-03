@@ -195,46 +195,125 @@
             document.getElementById('kitchenAuthScreen').style.display = 'none';
         }
 
-        function switchToPinView() {
-            document.getElementById('authEmailPasswordView').classList.add('hidden');
-            document.getElementById('authPinView').classList.remove('hidden');
-            document.getElementById('authSubtitle').innerText = "অ্যাডমিন প্যানেল থেকে সেট করা ৬-ডিজিট পিন দিন:";
+       function switchToPinView() {
+    const emailView = document.getElementById('authEmailPasswordView');
+    const pinView = document.getElementById('authPinView');
+    const subtitle = document.getElementById('authSubtitle');
+
+    if (emailView) emailView.classList.add('hidden');
+    if (pinView) pinView.classList.remove('hidden');
+    if (subtitle) subtitle.innerText = "অ্যাডমিন প্যানেল থেকে সেট করা ৬-ডিজিট পিন দিন:";
+}
+
+function switchToEmailView() {
+    const emailView = document.getElementById('authEmailPasswordView');
+    const pinView = document.getElementById('authPinView');
+    const subtitle = document.getElementById('authSubtitle');
+
+    if (pinView) pinView.classList.add('hidden');
+    if (emailView) emailView.classList.remove('hidden');
+    if (subtitle) subtitle.innerText = "প্রথমবার রেজিস্টার্ড ফোন/ইমেল ও পাসওয়ার্ড দিন";
+}
+
+        const KITCHEN_DEVICE_AUTH_KEY = 'KITCHEN_DEVICE_AUTH_EXPIRY';
+const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+
+function hasValidKitchenDeviceAuth() {
+    const expiryRaw = localStorage.getItem(KITCHEN_DEVICE_AUTH_KEY);
+    if (!expiryRaw) return false;
+
+    const expiryTime = Number(expiryRaw);
+    if (Number.isNaN(expiryTime) || Date.now() > expiryTime) {
+        localStorage.removeItem(KITCHEN_DEVICE_AUTH_KEY);
+        return false;
+    }
+    return true;
+}
+
+function showKitchenPinStep() {
+    // প্রথমবার লগইন হয়ে গেলে: লগইন ফর্ম লুকিয়ে শুধু PIN ইনপুট দেখানোর ব্যবস্থা
+    const loginBox = document.getElementById('firstTimeLoginBox'); // থাকলে hide হবে
+    const pinBox = document.getElementById('kitchenPinBox');         // থাকলে show হবে
+    const authScreen = document.getElementById('kitchenAuthScreen');
+
+    if (loginBox) loginBox.style.display = 'none';
+    if (pinBox) pinBox.style.display = 'block';
+    if (authScreen) authScreen.style.display = 'flex';
+}
+
+function initKitchenAuthView() {
+    const authScreen = document.getElementById('kitchenAuthScreen');
+    const loginBox = document.getElementById('firstTimeLoginBox');
+    const pinBox = document.getElementById('kitchenPinBox');
+
+    if (!authScreen) return;
+
+    if (hasValidKitchenDeviceAuth()) {
+        // ১৫ দিনের মধ্যে থাকলে আর ফোন/পাসওয়ার্ড চাইবে না — সরাসরি PIN চাইবে
+        authScreen.style.display = 'flex';
+        if (loginBox) loginBox.style.display = 'none';
+        if (pinBox) pinBox.style.display = 'block';
+    } else {
+        // প্রথমবার বা ১৫ দিন পার হয়ে গেলে ফোন ও পাসওয়ার্ড লগইন দেখাবে
+        authScreen.style.display = 'flex';
+        if (loginBox) loginBox.style.display = 'block';
+        if (pinBox) pinBox.style.display = 'none';
+    }
+}
+
+async function verifyFirstTimeLogin() {
+    const emailEl = document.getElementById('inputAuthEmail');
+    const passEl = document.getElementById('inputAuthPass');
+
+    const emailOrPhone = emailEl ? emailEl.value.trim() : '';
+    const password = passEl ? passEl.value.trim() : '';
+
+    if (!emailOrPhone || !password) {
+        alert("দয়া করে ইমেল/ফোন ও পাসওয়ার্ড লিখুন।");
+        return;
+    }
+
+    const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost'))
+        ? API_BASE_URL
+        : window.location.origin;
+
+    const restId = (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
+        ? RESTAURANT_ID
+        : (localStorage.getItem('restaurantId') || sessionStorage.getItem('CV_DEVICE_REST_ID') || '');
+
+    try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (restId) {
+            headers['x-restaurant-id'] = restId;
         }
 
-        function switchToEmailView() {
-            document.getElementById('authPinView').classList.add('hidden');
-            document.getElementById('authEmailPasswordView').classList.remove('hidden');
-            document.getElementById('authSubtitle').innerText = "প্রথমবার রেজিস্টার্ড ফোন/ইমেল ও পাসওয়ার্ড দিন";
+        const res = await fetch(`${baseUrl}/api/auth/login`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ identifier: emailOrPhone, password })
+        });
+
+        if (!res.ok) {
+            alert("❌ লগইন ব্যর্থ হয়েছে! সঠিক তথ্য দিন।");
+            return;
         }
 
-        async function verifyFirstTimeLogin() {
-            const emailOrPhone = document.getElementById('inputAuthEmail').value.trim();
-            const password = document.getElementById('inputAuthPass').value.trim();
+        // ১৫ দিনের মেয়াদ সেভ করা হলো
+        localStorage.setItem(KITCHEN_DEVICE_AUTH_KEY, String(Date.now() + FIFTEEN_DAYS_MS));
+        alert("✅ ডিভাইস ১৫ দিনের জন্য লগইন হয়েছে! এখন কিচেন পিন দিন।");
+        showKitchenPinStep();
+    } catch (e) {
+        console.error('verifyFirstTimeLogin error:', e);
+        alert("❌ সার্ভারে সংযোগ করা যাচ্ছে না। আবার চেষ্টা করুন।");
+    }
+}
 
-            if (!emailOrPhone || !password) {
-                alert("দয়া করে ইমেল/ফোন ও পাসওয়ার্ড লিখুন।");
-                return;
-            }
+window.addEventListener('DOMContentLoaded', () => {
+    initKitchenAuthView();
+});
 
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'x-restaurant-id': RESTAURANT_ID },
-                    body: JSON.stringify({ identifier: emailOrPhone, password: password })
-                });
-                if (res.ok) {
-                    document.getElementById('kitchenAuthScreen').style.display = 'none';
-                    sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
-                } else {
-                    alert("❌ লগইন ব্যর্থ হয়েছে! সঠিক তথ্য দিন।");
-                }
-            } catch(e) {
-                document.getElementById('kitchenAuthScreen').style.display = 'none';
-                sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
-            }
-        }
 
-       async function verifyKitchenPin() {
+        async function verifyKitchenPin() {
     const pinInput = document.getElementById('inputKitchenPin');
     const enteredPin = pinInput ? pinInput.value.trim() : '';
 
