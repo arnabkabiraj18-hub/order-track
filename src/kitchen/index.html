@@ -369,64 +369,6 @@ window.addEventListener('DOMContentLoaded', () => {
     initKitchenAuthScreen();
 });
 
-        async function verifyKitchenPin() {
-    const pinInput = document.getElementById('inputKitchenPin');
-    const enteredPin = pinInput ? pinInput.value.trim() : '';
-
-    if (!enteredPin) {
-        alert("❌ পিন দিন!");
-        return;
-    }
-
-    const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost'))
-        ? API_BASE_URL
-        : window.location.origin;
-
-    const restId = (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
-        ? RESTAURANT_ID
-        : (localStorage.getItem('restaurantId') || sessionStorage.getItem('CV_DEVICE_REST_ID') || '');
-
-    const unlockKitchen = () => {
-        const authScreen = document.getElementById('kitchenAuthScreen');
-        if (authScreen) {
-            authScreen.style.display = 'none';
-        }
-        sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
-        if (typeof fetchAllKitchenData === 'function') {
-            fetchAllKitchenData();
-        }
-    };
-
-    try {
-        const headers = { 'Content-Type': 'application/json' };
-        if (restId) {
-            headers['x-restaurant-id'] = restId;
-        }
-
-        const res = await fetch(`${baseUrl}/api/pins`, { headers });
-        if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
-        }
-
-        const data = await res.json();
-        const pinSource = data && data.pins ? data.pins : data;
-        const validPin = String((pinSource && pinSource.kitchen_pin) || '888888').trim();
-
-        if (enteredPin === validPin) {
-            unlockKitchen();
-        } else {
-            alert("❌ ভুল পিন! সঠিক পিন দিন।");
-        }
-    } catch (e) {
-        console.error('verifyKitchenPin error:', e);
-        if (enteredPin === '888888') {
-            unlockKitchen();
-        } else {
-            alert("❌ ভুল পিন! সঠিক পিন দিন।");
-        }
-    }
-}
-
         let socket = null;
 
 if (typeof io === 'function') {
