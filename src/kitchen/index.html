@@ -474,23 +474,28 @@ if (typeof io === 'function') {
             } catch(e) {}
         }
 
-        async function fetchLiveOrders() {
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/orders?status=active`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                if (res.ok) {
-                    const list = await res.json();
-                    rawOrders = {};
-                    const currentIds = new Set();
-                    list.forEach(o => {
-                        rawOrders[o.id] = o;
-                        currentIds.add(o.id);
-                    });
-                    renderKDS();
-                    knownOrderIds = currentIds;
-                }
-            } catch(e) {}
+       async function fetchLiveOrders() {
+    try {
+        const baseUrl = (typeof getApiBaseUrl === 'function') ? getApiBaseUrl() : API_BASE_URL;
+        const res = await fetch(`${baseUrl}/api/orders?status=active`, {
+            headers: { 'x-restaurant-id': RESTAURANT_ID }
+        });
+        if (res.ok) {
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.orders || json.data || []);
+            rawOrders = {};
+            const currentIds = new Set();
+            list.forEach(o => {
+                rawOrders[o.id] = o;
+                currentIds.add(o.id);
+            });
+            renderKDS();
+            knownOrderIds = currentIds;
         }
-
+    } catch (e) {
+        console.error('fetchLiveOrders error:', e);
+    }
+}
         function renderKDS() {
             const grid = document.getElementById('kotGrid');
             grid.innerHTML = "";
