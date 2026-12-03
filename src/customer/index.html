@@ -528,8 +528,23 @@
     <!-- JAVASCRIPT & BACKEND SOCKET.IO ENGINE -->
     <script>
         const API_BASE_URL = window.location.origin;
-        const RESTAURANT_ID = sessionStorage.getItem('CV_DEVICE_REST_ID') || "REST_001";
+        const _urlParams = new URLSearchParams(window.location.search);
+const _urlRestId =
+    _urlParams.get('restId') ||
+    _urlParams.get('restaurantId') ||
+    _urlParams.get('rest') ||
+    _urlParams.get('r');
 
+if (_urlRestId) {
+    sessionStorage.setItem('CV_DEVICE_REST_ID', _urlRestId);
+    localStorage.setItem('restaurantId', _urlRestId);
+}
+
+const RESTAURANT_ID =
+    _urlRestId ||
+    sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+    localStorage.getItem('restaurantId') ||
+    '';
         let selectedPaymentMethod = "Cash";
         let tableLockedPaymentMethod = null;
         let restaurantBranding = { name: "OrderTrack", upi: "restaurant@okaxis" };
