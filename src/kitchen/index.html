@@ -306,6 +306,8 @@ async function verifyFirstTimeLogin() {
 
         RESTAURANT_ID = String(realRestId);
         localStorage.setItem(KITCHEN_REST_ID_KEY, RESTAURANT_ID);
+        localStorage.setItem('restaurantId', RESTAURANT_ID);
+        sessionStorage.setItem('CV_DEVICE_REST_ID', RESTAURANT_ID);
         touchKitchenLastActive(); // Prothombar login-er somoy time save holo
 
         switchToPinView();
@@ -350,6 +352,9 @@ async function verifyKitchenPin() {
 
         if (enteredPin === validPin) {
             touchKitchenLastActive(); // Protibar PIN diye khullei 15 diner timer reset hobe
+            RESTAURANT_ID = restId;
+            localStorage.setItem('restaurantId', restId);
+            sessionStorage.setItem('CV_DEVICE_REST_ID', restId);
             const authScreen = document.getElementById('kitchenAuthScreen');
             if (authScreen) authScreen.style.display = 'none';
             sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
