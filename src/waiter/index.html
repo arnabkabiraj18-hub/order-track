@@ -480,14 +480,7 @@
 
     <!-- POSTGRESQL API & SOCKET.IO WAITER ENGINE -->
     <script>
-        const API_BASE_URL = window.location.origin;
-        let RESTAURANT_ID =
-        _wUrlRestId ||
-        localStorage.getItem('WAITER_REST_ID') ||
-        sessionStorage.getItem('CV_DEVICE_REST_ID') ||
-        localStorage.getItem('restaurantId') ||
-        '';
-
+      
         let rawCalls = {}, rawOrders = {}, rawTables = {}, rawDishes = {};
         let waiterCart = {};
         let dirtyTablesMap = {};
@@ -516,7 +509,7 @@
         }
 
       // 1. DYNAMIC API BASE URL & RESTAURANT ID (কোনো hardcoded REST_001 বা qtbw নেই)
-
+const API_BASE_URL = window.location.origin;
 const WAITER_EXPIRY_MS = 15 * 24 * 60 * 60 * 1000; // ১৫ দিন
 
 const _wParams = new URLSearchParams(window.location.search);
@@ -545,7 +538,12 @@ if (_wUrlRestId) {
     touchWaiterLastActive();
 }
 
-
+let RESTAURANT_ID =
+    _wUrlRestId ||
+    localStorage.getItem('WAITER_REST_ID') ||
+    sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+    localStorage.getItem('restaurantId') ||
+    '';
 
 // 2. SCREEN STATE CONTROL (Login vs PIN vs Unlocked)
 function initWaiterAuthUI() {
@@ -697,8 +695,15 @@ function resetWaiterDeviceLogin() {
     initWaiterAuthUI();
 }
 
-// 5. SOCKET CONNECTION (সঠিক RESTAURANT_ID সেট হওয়ার পরেই জয়েন করবে)
-const socket = io(API_BASE_URL);
+// পেজ লোড হলেই আগে Auth স্ক্রিন দেখাবে
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initWaiterAuthUI);
+} else {
+    initWaiterAuthUI();
+}
+
+// 5. SOCKET CONNECTION
+const socket = (typeof io !== 'undefined') ? io(API_BASE_URL) : { on: () => {}, emit: () => {}, connected: false };
 
 function joinWaiterRoomAndLoad() {
     if (!RESTAURANT_ID) return;
@@ -718,9 +723,6 @@ socket.on('connect', () => {
         }
     }
 });
-
-// পেজ লোড হলেই Auth স্টেট চেক করবে
-initWaiterAuthUI();
 
         function isDirectPantryItem(name, category) {
             const str = (name + " " + (category || "")).toLowerCase();
