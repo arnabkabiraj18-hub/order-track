@@ -59,23 +59,52 @@
 <body class="bg-surface text-[#1e1e1e] font-sans min-h-screen flex flex-col antialiased pb-24 select-none">
 
     <!-- 0. SECURE 6-DIGIT PIN AUTHENTICATION SCREEN -->
-    <div id="waiterPinAuthScreen" class="fixed inset-0 z-50 bg-surface flex flex-col justify-center items-center p-4">
-        <div class="bg-card rounded-3xl p-6 max-w-sm w-full border border-border-ui shadow-2xl text-center space-y-5">
-            <div class="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
-                <span class="material-symbols-outlined text-3xl">lock</span>
+   <div id="waiterPinAuthScreen" class="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 shadow-2xl space-y-5">
+
+        <!-- STEP 1: FIRST-TIME RESTAURANT LOGIN -->
+        <div id="waiterFirstLoginBox" class="space-y-4 hidden">
+            <div class="text-center space-y-1">
+                <h2 class="text-xl font-bold">🔐 Waiter Device Login</h2>
+                <p class="text-xs text-zinc-500">প্রথমবার সেটআপের জন্য রেস্তোরাঁর লগইন দিন (১৫ দিন চালু থাকবে)</p>
             </div>
-            <div>
-                <h2 class="font-serif font-bold text-xl text-primary">Waiter Terminal Login</h2>
-                <p class="text-xs text-gray-500 mt-1">অ্যাডমিন প্যানেল থেকে সেট করা ৬-ডিজিট পিন (6-Digit PIN) দিন:</p>
-            </div>
+
             <div class="space-y-3">
-                <input type="password" id="inputWaiterPin" maxlength="6" placeholder="------" class="w-full text-center px-4 py-3 bg-surface border border-border-ui rounded-xl text-xl font-mono font-bold tracking-widest outline-none focus:border-primary">
-                <button type="button" onclick="verifyWaiterPin()" class="w-full py-3.5 bg-primary text-white rounded-xl font-bold text-xs shadow-md active:scale-95">
-                    Unlock Terminal
-                </button>
+                <input type="text" id="inputWaiterAuthEmail" placeholder="Email বা Phone"
+                    class="w-full px-3 py-2.5 bg-surface-container-low border rounded-xl outline-none font-medium" />
+                <input type="password" id="inputWaiterAuthPass" placeholder="Password"
+                    class="w-full px-3 py-2.5 bg-surface-container-low border rounded-xl outline-none font-medium" />
             </div>
+
+            <button id="btnWaiterFirstLogin" onclick="verifyWaiterFirstTimeLogin()"
+                class="w-full py-3 rounded-xl bg-black text-white font-bold active:scale-95 transition">
+                ডিভাইস কানেক্ট করুন
+            </button>
         </div>
+
+        <!-- STEP 2: 6-DIGIT WAITER PIN -->
+        <div id="waiterPinBox" class="space-y-4 hidden">
+            <div class="text-center space-y-1">
+                <h2 class="text-xl font-bold">🍽️ Waiter PIN</h2>
+                <p class="text-xs text-zinc-500">কাজ শুরু করতে ৬-ডিজিট Waiter পিন দিন</p>
+            </div>
+
+            <input type="password" id="inputWaiterPin" maxlength="6" placeholder="......"
+                class="w-full text-center px-4 py-3 bg-surface-container-low border rounded-xl text-xl font-mono font-bold tracking-widest outline-none" />
+
+            <button onclick="verifyWaiterPin()"
+                class="w-full py-3 rounded-xl bg-black text-white font-bold active:scale-95 transition">
+                আনলক করুন
+            </button>
+
+            <button onclick="resetWaiterDeviceLogin()"
+                class="w-full text-xs text-zinc-500 underline pt-1">
+                অন্য রেস্তোরাঁয় লগইন / রিসেট করুন
+            </button>
+        </div>
+
     </div>
+</div>
 
     <!-- TOP HEADER -->
     <header class="bg-surface border-b border-border-ui sticky top-0 z-30 px-4 h-16 flex items-center justify-between shadow-xs">
@@ -451,8 +480,13 @@
 
     <!-- POSTGRESQL API & SOCKET.IO WAITER ENGINE -->
     <script>
-        const API_BASE_URL = "http://localhost:5000";
-        const RESTAURANT_ID = sessionStorage.getItem('CV_DEVICE_REST_ID') || "REST_001";
+        const API_BASE_URL = window.location.origin;
+        let RESTAURANT_ID =
+        _wUrlRestId ||
+        localStorage.getItem('WAITER_REST_ID') ||
+        sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+        localStorage.getItem('restaurantId') ||
+        '';
 
         let rawCalls = {}, rawOrders = {}, rawTables = {}, rawDishes = {};
         let waiterCart = {};
@@ -481,52 +515,212 @@
             });
         }
 
-        // 6-DIGIT PIN AUTHENTICATION CHECK
-        function verifyWaiterPin() {
-            const enteredPin = document.getElementById('inputWaiterPin').value.trim();
-            // Default waiter pin is '654321' or fetched from backend
-            fetch(`${API_BASE_URL}/api/pins`, { headers: { 'x-restaurant-id': RESTAURANT_ID } })
-                .then(res => res.json())
-                .then(data => {
-                    const validPin = data.waiter_pin || '654321';
-                    if (enteredPin === validPin) {
-                        document.getElementById('waiterPinAuthScreen').style.display = 'none';
-                        sessionStorage.setItem('WAITER_AUTHENTICATED', 'true');
-                    } else {
-                        alert("❌ ভুল পিন! সঠিক ৬-ডিজিট পিন দিন।");
-                    }
-                }).catch(() => {
-                    if (enteredPin === '654321') {
-                        document.getElementById('waiterPinAuthScreen').style.display = 'none';
-                        sessionStorage.setItem('WAITER_AUTHENTICATED', 'true');
-                    } else {
-                        alert("❌ ভুল পিন!");
-                    }
-                });
-        }
+      // 1. DYNAMIC API BASE URL & RESTAURANT ID (কোনো hardcoded REST_001 বা qtbw নেই)
 
-        if (sessionStorage.getItem('WAITER_AUTHENTICATED') === 'true') {
-            document.getElementById('waiterPinAuthScreen').style.display = 'none';
-        }
+const WAITER_EXPIRY_MS = 15 * 24 * 60 * 60 * 1000; // ১৫ দিন
 
-        const socket = io(API_BASE_URL);
-        socket.on('connect', () => {
-            socket.emit('join_restaurant', RESTAURANT_ID);
-            fetchAllWaiterData();
+const _wParams = new URLSearchParams(window.location.search);
+const _wUrlRestId = _wParams.get('restId') || _wParams.get('restaurantId');
+
+function touchWaiterLastActive() {
+    localStorage.setItem('WAITER_LAST_ACTIVE', String(Date.now()));
+}
+
+function isWaiterSessionExpired() {
+    const last = Number(localStorage.getItem('WAITER_LAST_ACTIVE') || 0);
+    return last > 0 && (Date.now() - last) > WAITER_EXPIRY_MS;
+}
+
+if (isWaiterSessionExpired()) {
+    localStorage.removeItem('WAITER_REST_ID');
+    localStorage.removeItem('WAITER_LAST_ACTIVE');
+    sessionStorage.removeItem('CV_DEVICE_REST_ID');
+    sessionStorage.removeItem('WAITER_AUTHENTICATED');
+}
+
+if (_wUrlRestId) {
+    localStorage.setItem('WAITER_REST_ID', _wUrlRestId);
+    localStorage.setItem('restaurantId', _wUrlRestId);
+    sessionStorage.setItem('CV_DEVICE_REST_ID', _wUrlRestId);
+    touchWaiterLastActive();
+}
+
+
+
+// 2. SCREEN STATE CONTROL (Login vs PIN vs Unlocked)
+function initWaiterAuthUI() {
+    const authScreen = document.getElementById('waiterPinAuthScreen');
+    const loginBox = document.getElementById('waiterFirstLoginBox');
+    const pinBox = document.getElementById('waiterPinBox');
+
+    if (!RESTAURANT_ID) {
+        if (authScreen) authScreen.style.display = 'flex';
+        if (loginBox) loginBox.classList.remove('hidden');
+        if (pinBox) pinBox.classList.add('hidden');
+        return;
+    }
+
+    if (sessionStorage.getItem('WAITER_AUTHENTICATED') === 'true') {
+        if (authScreen) authScreen.style.display = 'none';
+        touchWaiterLastActive();
+        joinWaiterRoomAndLoad();
+    } else {
+        if (authScreen) authScreen.style.display = 'flex';
+        if (loginBox) loginBox.classList.add('hidden');
+        if (pinBox) pinBox.classList.remove('hidden');
+    }
+}
+
+// 3. FIRST-TIME RESTAURANT LOGIN
+async function verifyWaiterFirstTimeLogin() {
+    const idVal = (document.getElementById('inputWaiterAuthEmail')?.value || '').trim();
+    const password = (document.getElementById('inputWaiterAuthPass')?.value || '').trim();
+    const btn = document.getElementById('btnWaiterFirstLogin');
+
+    if (!idVal || !password) {
+        alert("Email/Phone এবং Password দিন।");
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.innerText = "যাচাই হচ্ছে..."; }
+
+    try {
+        const payload = JSON.stringify({
+            email: idVal,
+            phone: idVal,
+            username: idVal,
+            identifier: idVal,
+            password
         });
 
-        socket.on('new_order_placed', () => { fetchLiveOrders(); triggerHapticAndSound(); });
-        socket.on('order_status_updated', () => { fetchLiveOrders(); });
-        socket.on('order_voided', () => { fetchLiveOrders(); });
-        socket.on('menu_updated', () => { fetchMenuItems(); });
-        socket.on('branding_updated', () => { fetchBranding(); });
+        // আপনার backend-এ /api/auth/login বা /api/login যেটা আছে সেটাই অটো ধরবে
+        let res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload
+        });
 
-        async function fetchAllWaiterData() {
-            await fetchBranding();
-            await fetchMenuItems();
-            await fetchLiveOrders();
-            await fetchTables();
+        if (res.status === 404) {
+            res = await fetch(`${API_BASE_URL}/api/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: payload
+            });
         }
+
+        const data = await res.json();
+        const restId =
+            data.restaurant_id ||
+            data.restaurantId ||
+            data.restaurant?.restaurant_id ||
+            data.restaurant?.id ||
+            data.user?.restaurant_id ||
+            data.user?.restaurantId ||
+            data.data?.restaurant_id ||
+            data.data?.restaurantId ||
+            '';
+
+        if (!res.ok || !restId) {
+            alert(data.error || data.message || "❌ ভুল Email/Phone বা Password!");
+            return;
+        }
+
+        RESTAURANT_ID = restId;
+        localStorage.setItem('WAITER_REST_ID', restId);
+        localStorage.setItem('restaurantId', restId);
+        sessionStorage.setItem('CV_DEVICE_REST_ID', restId);
+        if (data.token) localStorage.setItem('token', data.token);
+        touchWaiterLastActive();
+
+        // Login হয়ে গেলে PIN স্ক্রিনে নিয়ে যাবে
+        document.getElementById('waiterFirstLoginBox')?.classList.add('hidden');
+        document.getElementById('waiterPinBox')?.classList.remove('hidden');
+        document.getElementById('inputWaiterPin')?.focus();
+    } catch (e) {
+        console.error('Waiter login error:', e);
+        alert("❌ সার্ভারে কানেক্ট করা যায়নি।");
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = "ডিভাইস কানেক্ট করুন"; }
+    }
+}
+
+// 4. WAITER PIN VERIFICATION (Kitchen-এর মতোই)
+async function verifyWaiterPin() {
+    const enteredPin = (document.getElementById('inputWaiterPin')?.value || '').trim();
+    const restId =
+        RESTAURANT_ID ||
+        localStorage.getItem('WAITER_REST_ID') ||
+        sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+        localStorage.getItem('restaurantId') ||
+        '';
+
+    if (!restId) {
+        initWaiterAuthUI();
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/pins`, {
+            headers: { 'x-restaurant-id': restId }
+        });
+        const data = await res.json();
+        const pinObj = data.pins || data;
+        const validPin = String(pinObj.waiter_pin || '').trim();
+
+        if (validPin && enteredPin === validPin) {
+            touchWaiterLastActive(); // প্রতিবার PIN দিলে ১৫ দিনের টাইমার রিসেট হবে
+            RESTAURANT_ID = restId;
+            localStorage.setItem('WAITER_REST_ID', restId);
+            localStorage.setItem('restaurantId', restId);
+            sessionStorage.setItem('CV_DEVICE_REST_ID', restId);
+            sessionStorage.setItem('WAITER_AUTHENTICATED', 'true');
+
+            const authScreen = document.getElementById('waiterPinAuthScreen');
+            if (authScreen) authScreen.style.display = 'none';
+
+            joinWaiterRoomAndLoad();
+        } else {
+            alert("❌ ভুল পিন! সঠিক ৬-ডিজিট Waiter পিন দিন।");
+        }
+    } catch (e) {
+        console.error('verifyWaiterPin error:', e);
+        alert("❌ পিন যাচাই করা যায়নি, আবার চেষ্টা করুন।");
+    }
+}
+
+function resetWaiterDeviceLogin() {
+    localStorage.removeItem('WAITER_REST_ID');
+    localStorage.removeItem('WAITER_LAST_ACTIVE');
+    sessionStorage.removeItem('CV_DEVICE_REST_ID');
+    sessionStorage.removeItem('WAITER_AUTHENTICATED');
+    RESTAURANT_ID = '';
+    initWaiterAuthUI();
+}
+
+// 5. SOCKET CONNECTION (সঠিক RESTAURANT_ID সেট হওয়ার পরেই জয়েন করবে)
+const socket = io(API_BASE_URL);
+
+function joinWaiterRoomAndLoad() {
+    if (!RESTAURANT_ID) return;
+    if (socket && socket.connected) {
+        socket.emit('join_restaurant', RESTAURANT_ID);
+    }
+    if (typeof fetchAllWaiterData === 'function') {
+        fetchAllWaiterData();
+    }
+}
+
+socket.on('connect', () => {
+    if (RESTAURANT_ID && sessionStorage.getItem('WAITER_AUTHENTICATED') === 'true') {
+        socket.emit('join_restaurant', RESTAURANT_ID);
+        if (typeof fetchAllWaiterData === 'function') {
+            fetchAllWaiterData();
+        }
+    }
+});
+
+// পেজ লোড হলেই Auth স্টেট চেক করবে
+initWaiterAuthUI();
 
         function isDirectPantryItem(name, category) {
             const str = (name + " " + (category || "")).toLowerCase();
