@@ -1253,38 +1253,57 @@ if (typeof io === 'function') {
         }
 
         // 9. LIVE ORDER STATUS
-        async function fetchLiveOrders() {
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/orders?table=${currentTableNumber}&status=active`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                if (res.ok) {
-                    const list = await res.json();
-                    let totalTableBill = 0;
-                    let detectedMethod = null;
+async function fetchLiveOrders() {
+    try {
+        const baseUrl = (typeof getApiBaseUrl === 'function') ? getApiBaseUrl() : API_BASE_URL;
+        const res = await fetch(`${baseUrl}/api/orders?table=${encodeURIComponent(currentTableNumber)}&status=active`, {
+            headers: { 'x-restaurant-id': RESTAURANT_ID }
+        });
+        if (res.ok) {
+            const json = await res.json();
+            const allOrders = Array.isArray(json) ? json : (json.orders || json.data || []);
 
-                    list.forEach(o => {
-                        totalTableBill += parseFloat(o.price || 0);
-                        if (!detectedMethod && o.payment_mode) {
-                            detectedMethod = o.payment_mode.toLowerCase().includes('cash') ? 'Cash' : 'UPI';
-                        }
-                    });
+            // Server ?table= filter na korleo shudhu ei table-er order-i rakhbe ("1" ar "Table 1" du-toi match korbe)
+            const cleanTable = (v) => String(v ?? '').replace(/^table\s*/i, '').trim().toLowerCase();
+            const myTable = cleanTable(currentTableNumber);
+            const list = myTable
+                ? allOrders.filter(o => cleanTable(o.table_no ?? o.tableNo ?? o.table) === myTable)
+                : allOrders;
 
-                    tableLockedPaymentMethod = detectedMethod;
-                    const statusBadge = document.getElementById('navStatusBadge');
+            let totalTableBill = 0;
+            let detectedMethod = null;
 
-                    if (list.length > 0) {
-                        statusBadge.classList.remove('hidden');
-                        renderLiveOrderTimeline(list, totalTableBill);
-                    } else {
-                        statusBadge.classList.add('hidden');
-                        document.getElementById('trackerItemsContainer').innerHTML = "<p class='text-center text-on-surface-variant py-4 font-medium'>বর্তমানে কোনো রানিং অর্ডার নেই।</p>";
-                        document.getElementById('trackerItemsBadge').innerText = "0 Items";
-                        document.getElementById('trackerTotalPriceDisplay').innerText = "₹0.00";
-                        document.getElementById('btnRequestFinalBill').classList.add('hidden');
-                        document.getElementById('tablePaymentQrBoxContainer').classList.add('hidden');
-                    }
+            list.forEach(o => {
+                totalTableBill += parseFloat(o.price || 0);
+                if (!detectedMethod && o.payment_mode) {
+                    detectedMethod = o.payment_mode.toLowerCase().includes('cash') ? 'Cash' : 'UPI';
                 }
-            } catch(e) {}
+            });
+
+            tableLockedPaymentMethod = detectedMethod;
+            const statusBadge = document.getElementById('navStatusBadge');
+
+            if (list.length > 0) {
+                if (statusBadge) statusBadge.classList.remove('hidden');
+                renderLiveOrderTimeline(list, totalTableBill);
+            } else {
+                if (statusBadge) statusBadge.classList.add('hidden');
+                const itemsBox = document.getElementById('trackerItemsContainer');
+                if (itemsBox) itemsBox.innerHTML = "<p class='text-center text-on-surface-variant py-4 font-medium'>বর্তমানে কোনো রানিং অর্ডার নেই।</p>";
+                const badgeEl = document.getElementById('trackerItemsBadge');
+                if (badgeEl) badgeEl.innerText = "0 Items";
+                const totalEl = document.getElementById('trackerTotalPriceDisplay');
+                if (totalEl) totalEl.innerText = "₹0.00";
+                const billBtn = document.getElementById('btnRequestFinalBill');
+                if (billBtn) billBtn.classList.add('hidden');
+                const qrBox = document.getElementById('tablePaymentQrBoxContainer');
+                if (qrBox) qrBox.classList.add('hidden');
+            }
         }
+    } catch (e) {
+        console.error('Customer fetchLiveOrders error:', e);
+    }
+}
 
         function openLiveStatusModal() {
             document.getElementById('liveStatusModalOverlay').classList.remove('hidden');
