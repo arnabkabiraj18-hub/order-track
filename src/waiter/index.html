@@ -762,6 +762,44 @@ socket.on('connect', () => {
     }
 });
 
+socket.on('new_order_placed', () => {
+    if (typeof fetchLiveOrders === 'function') fetchLiveOrders();
+    if (typeof triggerHapticAndSound === 'function') triggerHapticAndSound();
+});
+socket.on('order_status_updated', () => {
+    if (typeof fetchLiveOrders === 'function') fetchLiveOrders();
+    if (typeof triggerHapticAndSound === 'function') triggerHapticAndSound();
+});
+socket.on('order_voided', () => {
+    if (typeof fetchLiveOrders === 'function') fetchLiveOrders();
+});
+socket.on('menu_updated', () => {
+    if (typeof fetchMenuItems === 'function') fetchMenuItems();
+});
+socket.on('branding_updated', () => {
+    if (typeof fetchBranding === 'function') fetchBranding();
+});
+
+async function fetchAllWaiterData() {
+    if (typeof fetchBranding === 'function') {
+        try { await fetchBranding(); } catch (e) { console.error('fetchBranding error:', e); }
+    }
+    if (typeof fetchMenuItems === 'function') await fetchMenuItems();
+    if (typeof fetchLiveOrders === 'function') await fetchLiveOrders();
+    if (typeof fetchTables === 'function') await fetchTables();
+    if (typeof fetchCalls === 'function') {
+        try { await fetchCalls(); } catch (e) { console.error('fetchCalls error:', e); }
+    }
+}
+
+function isDirectPantryItem(name, category) {
+    const str = (String(name || '') + " " + String(category || '')).toLowerCase();
+    return str.includes("water") || str.includes("coke") || str.includes("drink") ||
+           str.includes("tissue") || str.includes("glass") || str.includes("ice") ||
+           str.includes("beverage") || str.includes("cold drink") || str.includes("bisleri");
+}
+
+
         function isDirectPantryItem(name, category) {
             const str = (name + " " + (category || "")).toLowerCase();
             return str.includes("water") || str.includes("coke") || str.includes("drink") ||
@@ -1672,37 +1710,6 @@ socket.on('connect', () => {
             alert("Failed to place order: " + err.message);
         }
     };
-</script>
-
-<script>
-if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').then(() => {
-        console.log('PWA Service Worker Registered');
-    });
-}
-</script>
-<!-- Socket.io CDN -->
-<!-- <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script> -->
- <script src="/socket.io/socket.io.js"></script>
-
-<script>
-    const appSocket = io('https://order-track-qibw.onrender.com', {
-        reconnection: true,
-        reconnectionAttempts: Infinity,
-        reconnectionDelay: 1000,
-        reconnectionDelayMax: 5000,
-        timeout: 20000
-    });
-
-    appSocket.on('connect', () => {
-        console.log('✅ রিয়েল-টাইম সার্ভারের সাথে সংযুক্ত!');
-        const restId = localStorage.getItem('restaurantId');
-        if (restId) appSocket.emit('join_restaurant', restId);
-    });
-
-    appSocket.on('disconnect', (reason) => {
-        console.warn('⚠️ ইন্টারনেট কানেকশন স্লো বা বিচ্ছিন্ন: ', reason);
-    });
 </script>
 </body>
 </html>
