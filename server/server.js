@@ -1157,6 +1157,94 @@ app.post('/api/waiter/orders', verifySubscription, async (req, res) => {
     }
 });
 
+// Service Calls টেবিল না থাকলে অটো তৈরি হবে
+async function ensureServiceCallsTable() {
+    await pool.query(`
+        CREATE TABLE IF NOT EXISTS service_calls (
+            id SERIAL PRIMARY KEY,
+            restaurant_id VARCHAR(100) NOT NULL,
+            table_no VARCHAR(50) NOT NULL,
+            reason VARCHAR(255) DEFAULT 'Waiter Call',
+            status VARCHAR(50) DEFAULT 'Pending',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    `);
+}
+
+// 1. Active Service Calls লোড করা (Waiter পেজের জন্য)
+app.get('/api/calls', async (req, res) => {
+    try {
+        await ensureServiceCallsTable();
+        const restId = req.headers['x-restaurant-id'] || req.query.restaurantId || req.query.restaurant_id;
+        if (!restId) return res.status(400).json({ error: 'Missing restaurantId' });
+
+        const result = await pool.query(
+            `SELECT * FROM service_calls
+             WHERE restaurant_id = $1 AND LOWER(status) NOT IN ('resolved', 'completed', 'done')
+             ORDER BY created_at DESC`,
+            [restId]
+        );
+        res.json({ success: true, calls: result.rows });
+    } catch (err) {
+        console.error('GET /api/calls error:', err);
+        res.status(500).json({ error: 'Failed to load service calls' });
+    }
+});
+
+// 2. নতুন Service Call তৈরি করা (Customer পেজের জন্য)
+app.post('/api/calls', async (req, res) => {
+    try {
+        await ensureServiceCallsTable();
+        const restId = req.headers['x-restaurant-id'] || req.body.restaurantId || req.body.restaurant_id;
+        const tableNo = String(req.body.tableNo ?? req.body.table_no ?? req.body.table ?? '1');
+        const reason = req.body.reason || req.body.type || req.body.message || 'Waiter Call';
+
+        if (!restId) return res.status(400).json({ error: 'Missing restaurantId' });
+
+        const result = await pool.query(
+            `INSERT INTO service_calls (restaurant_id, table_no, reason, status)
+             VALUES ($1, $2, $3, 'Pending') RETURNING *`,
+            [restId, tableNo, reason]
+        );
+        const call = result.rows[0];
+
+        io.to(`resto_${restId}`).emit('new_service_call', call);
+        io.to(restId).emit('new_service_call', call);
+
+        res.status(201).json({ success: true, call });
+    } catch (err) {
+        console.error('POST /api/calls error:', err);
+        res.status(500).json({ error: 'Failed to create service call' });
+    }
+});
+
+// 3. Service Call Attend / Resolve করা (Waiter পেজের জন্য)
+app.patch('/api/calls/:id', async (req, res) => {
+    try {
+        await ensureServiceCallsTable();
+        const { id } = req.params;
+        const restId = req.headers['x-restaurant-id'] || req.body.restaurantId || req.body.restaurant_id;
+        const status = req.body.status || 'Resolved';
+
+        const result = await pool.query(
+            `UPDATE service_calls SET status = $1 WHERE id = $2 RETURNING *`,
+            [status, id]
+        );
+        const updated = result.rows[0];
+        const emitRestId = restId || updated?.restaurant_id;
+
+        if (emitRestId) {
+            io.to(`resto_${emitRestId}`).emit('service_call_updated', updated || { id, status });
+            io.to(emitRestId).emit('service_call_updated', updated || { id, status });
+        }
+
+        res.json({ success: true, call: updated });
+    } catch (err) {
+        console.error('PATCH /api/calls/:id error:', err);
+        res.status(500).json({ error: 'Failed to update service call' });
+    }
+});
+
 // GET /api/pins - রেস্তোরাঁর কিচেন, ওয়েটার ও বিলিং পিন আনা
 app.get('/api/pins', async (req, res) => {
     try {

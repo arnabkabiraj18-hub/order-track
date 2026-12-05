@@ -792,6 +792,49 @@ async function fetchAllWaiterData() {
     }
 }
 
+socket.on('new_service_call', () => {
+    if (typeof fetchCalls === 'function') fetchCalls();
+    if (typeof triggerHapticAndSound === 'function') triggerHapticAndSound();
+});
+socket.on('service_call_updated', () => {
+    if (typeof fetchCalls === 'function') fetchCalls();
+});
+
+async function fetchCalls() {
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/calls`, {
+            headers: { 'x-restaurant-id': RESTAURANT_ID }
+        });
+        if (res.ok) {
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.calls || json.data || []);
+            rawCalls = {};
+            list.forEach(c => { rawCalls[c.id] = c; });
+            renderWaiterDesk();
+        }
+    } catch (e) {
+        console.error('Waiter fetchCalls error:', e);
+    }
+}
+
+async function resolveServiceCall(callId) {
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/calls/${callId}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-restaurant-id': RESTAURANT_ID
+            },
+            body: JSON.stringify({ status: 'Resolved' })
+        });
+        if (res.ok) {
+            delete rawCalls[callId];
+            renderWaiterDesk();
+        }
+    } catch (e) {
+        console.error('resolveServiceCall error:', e);
+    }
+}
 function isDirectPantryItem(name, category) {
     const str = (String(name || '') + " " + String(category || '')).toLowerCase();
     return str.includes("water") || str.includes("coke") || str.includes("drink") ||
