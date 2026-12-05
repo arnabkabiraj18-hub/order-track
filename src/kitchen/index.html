@@ -644,9 +644,48 @@ if (typeof io === 'function') {
             } catch(e) {}
         }
 
-        function markEntireTableKotReady(t) {
-            alert(`📢 Table/Parcel ${t}-এর প্রস্তুত খাবারগুলোর জন্য অ্যালার্ট পাঠানো হয়েছে।`);
+       async function markEntireTableKotReady(t) {
+    const targetTable = String(t ?? '').trim();
+    const ordersToMark = [];
+
+    for (let k in rawOrders) {
+        const o = rawOrders[k];
+        if (!o) continue;
+        const sameTable = String(o.table_no ?? o.tableNo ?? '').trim() === targetTable;
+        const st = String(o.status || '').trim().toLowerCase();
+        const isFinished = ['served', 'completed', 'voided', 'cancelled'].includes(st);
+
+        if (sameTable && !isFinished && !o.is_pantry) {
+            ordersToMark.push(o);
         }
+    }
+
+    if (ordersToMark.length === 0) {
+        alert(`Table/Parcel ${t}-এ কোনো অ্যাক্টিভ আইটেম পাওয়া যায়নি।`);
+        return;
+    }
+
+    try {
+        await Promise.all(
+            ordersToMark.map(o =>
+                fetch(`${API_BASE_URL}/api/orders/${o.id}`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-restaurant-id': RESTAURANT_ID
+                    },
+                    body: JSON.stringify({ status: 'Ready' })
+                })
+            )
+        );
+
+        await fetchLiveOrders();
+        alert(`📢 Table/Parcel ${t}-এর সব খাবার প্রস্তুত — ওয়েটারকে পিকআপ অ্যালার্ট পাঠানো হয়েছে!`);
+    } catch (e) {
+        console.error('markEntireTableKotReady error:', e);
+        alert("❌ অ্যালার্ট পাঠাতে সমস্যা হয়েছে, আবার চেষ্টা করুন।");
+    }
+}
 
         async function chefClearParcelHandover(parcelTableNo) {
             if (confirm(`${parcelTableNo}-এর পার্সেল কি কাউন্টারে পাঠানো হয়েছে?`)) {
