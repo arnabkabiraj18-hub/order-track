@@ -894,6 +894,61 @@ app.get('/api/orders', verifySubscription, async (req, res) => {
         res.status(500).json({ error: "Failed to fetch orders." });
     }
 });
+async function handleOrderStatusUpdate(req, res) {
+    try {
+        const { id } = req.params;
+        const { status, payment } = req.body;
+        const restId = req.restaurantId || req.headers['x-restaurant-id'] || req.body.restaurantId || req.body.restaurant_id;
+
+        if (!status && !payment) {
+            return res.status(400).json({ error: "Missing status or payment to update." });
+        }
+
+        const updates = [];
+        const values = [];
+        let idx = 1;
+
+        if (status) {
+            updates.push(`status = $${idx++}`);
+            values.push(status);
+        }
+        if (payment) {
+            updates.push(`payment = $${idx++}`);
+            values.push(payment);
+        }
+
+        values.push(id);
+        let query = `UPDATE orders SET ${updates.join(', ')} WHERE id = $${idx++}`;
+        if (restId) {
+            values.push(restId);
+            query += ` AND restaurant_id = $${idx++}`;
+        }
+        query += ` RETURNING *`;
+
+        const result = await pool.query(query, values);
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: "Order not found." });
+        }
+
+        const updatedOrder = result.rows[0];
+        const emitRestId = restId || updatedOrder.restaurant_id;
+
+        if (emitRestId) {
+            io.to(`resto_${emitRestId}`).emit('order_status_updated', updatedOrder);
+            io.to(String(emitRestId)).emit('order_status_updated', updatedOrder);
+        }
+
+        res.json({ success: true, order: updatedOrder, data: updatedOrder });
+    } catch (err) {
+        console.error('Update order status error:', err);
+        res.status(500).json({ error: "Failed to update order status." });
+    }
+}
+
+app.patch('/api/orders/:id', verifySubscription, handleOrderStatusUpdate);
+app.put('/api/orders/:id', verifySubscription, handleOrderStatusUpdate);
+app.patch('/api/orders/:id/status', verifySubscription, handleOrderStatusUpdate);
+app.put('/api/orders/:id/status', verifySubscription, handleOrderStatusUpdate);
 
 app.get('/api/orders/void-logs', verifySubscription, async (req, res) => {
     res.json({ success: true, logs: [], voidLogs: [], data: [] });
@@ -1339,11 +1394,13 @@ app.post('/api/pins', async (req, res) => {
 
 // ================= SOCKET.IO REALTIME ROOMS =================
 io.on('connection', (socket) => {
-    socket.on('join_restaurant', (restaurantId) => {
-        socket.join(`resto_${restaurantId}`);
+    socket.on('join_restaurant', (data) => {
+        const restId = typeof data === 'string' ? data : (data?.restaurantId || data?.restaurant_id);
+        if (!restId) return;
+        socket.join(`resto_${restId}`);
+        socket.join(String(restId));
     });
 });
-
 if (process.env.REDIS_URL || process.env.USE_REDIS === 'true') {
     try {
         const { createClient } = require('redis');

@@ -793,53 +793,5 @@ if (typeof io === 'function') {
         }
     }, 5000);
 </script>
-
-<script>
-if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').then(() => {
-        console.log('PWA Service Worker Registered');
-    });
-}
-</script>
-
-<!-- Socket.io CDN -->
-<!-- <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script> -->
- <script src="/socket.io/socket.io.js"></script>
-
-<script>
-let appSocket = null;
-
-if (typeof io === 'function' && window.ENABLE_SOCKET === true) {
-    try {
-        appSocket = io(API_BASE_URL, {
-            reconnection: true,
-            reconnectionAttempts: 3,
-            reconnectionDelay: 1000,
-            reconnectionDelayMax: 5000,
-            timeout: 8000
-        });
-
-        appSocket.on('connect', () => {
-            console.log('🟢 রিয়েল-টাইম সার্ভারের সাথে সংযুক্ত');
-            const restId = localStorage.getItem('restaurantId') || (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
-            if (restId) appSocket.emit('join_restaurant', restId);
-        });
-
-        appSocket.on('disconnect', (reason) => {
-            console.warn('⚠️ রিয়েল-টাইম সংযোগ ছিন্ন বা বিচ্ছিন্ন:', reason);
-        });
-
-        appSocket.on('connect_error', () => {});
-    } catch (err) {
-        appSocket = null;
-    }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    if (typeof fetchAllKitchenData === 'function') {
-        fetchAllKitchenData();
-    }
-});
-</script>
 </body>
 </html>

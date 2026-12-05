@@ -1402,47 +1402,5 @@ async function fetchLiveOrders() {
             alert("🔔 ওয়েটারকে কল করা হয়েছে! শিঘ্রই আসছেন।");
         }
     </script>
-    <script type="module">
-    import { api } from '../api.js';
-
-    // তোমার আসল রেস্টুরেন্ট আইডি এখানে বসাবে
-    const REST_ID = 'REST_তোমার_আসল_আইডি_এখানে_দাও';
-
-    // মেনু লোড করার জন্য এই ফাংশনটি তোমার কোডের সাথে ইন্টিগ্রেট করে নিতে পারো
-    async function fetchMenuExample() {
-        try {
-            const data = await api.getMenu(REST_ID);
-            console.log("Fetched Menu:", data);
-            // এখানে তোমার নিজের ডিজাইনের সাথে ডাটাগুলো লুপ চালিয়ে বসিয়ে নিও
-        } catch (err) {
-            console.error("Menu load error:", err.message);
-        }
-    }
-
-    // অর্ডার করার জন্য এই ফাংশনটি ব্যবহার করতে পারো
-    window.placeCustomerOrder = async function(orderPayload) {
-        try {
-            const res = await api.placeOrder(orderPayload);
-            console.log("Order Response:", res);
-            alert("Order placed successfully!");
-        } catch (err) {
-            alert("Failed: " + err.message);
-        }
-    }
-
-    fetchMenuExample();
-
-    document.addEventListener('DOMContentLoaded', () => {
-    setTimeout(() => {
-        if (!socket || !socket.connected) {
-            if (typeof fetchCustomerData === 'function') {
-                fetchCustomerData();
-            } else if (typeof fetchMenuItems === 'function') {
-                fetchMenuItems();
-            }
-        }
-    }, 300);
-});
-</script>
 </body>
 </html>
