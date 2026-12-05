@@ -811,46 +811,62 @@ socket.on('connect', () => {
         }
 
         async function fetchMenuItems() {
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/menu`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                if (res.ok) {
-                    const list = await res.json();
-                    rawDishes = {};
-                    list.forEach(item => { rawDishes[item.id] = item; });
-                    renderDishes();
-                }
-            } catch(e) {}
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/menu`, {
+            headers: { 'x-restaurant-id': RESTAURANT_ID }
+        });
+        if (res.ok) {
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.menu || json.items || json.dishes || json.data || []);
+            rawDishes = {};
+            list.forEach(item => { rawDishes[item.id] = item; });
+            renderDishes();
         }
+    } catch (e) {
+        console.error('Waiter fetchMenuItems error:', e);
+    }
+}
 
-        async function fetchTables() {
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/tables`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                if (res.ok) {
-                    const list = await res.json();
-                    rawTables = {};
-                    list.forEach(t => { rawTables[t.table_no] = t; });
-                    updateTables();
-                    renderTableGrid();
-                }
-            } catch(e) {}
+       async function fetchTables() {
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/tables`, {
+            headers: { 'x-restaurant-id': RESTAURANT_ID }
+        });
+        if (res.ok) {
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.tables || json.data || []);
+            rawTables = {};
+            list.forEach(t => {
+                const key = t.table_no ?? t.tableNo ?? t.number ?? t.name ?? t.id;
+                if (key !== undefined && key !== null) rawTables[key] = t;
+            });
+            updateTables();
+            renderTableGrid();
         }
+    } catch (e) {
+        console.error('Waiter fetchTables error:', e);
+    }
+}
+       async function fetchLiveOrders() {
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/orders?status=active`, {
+            headers: { 'x-restaurant-id': RESTAURANT_ID }
+        });
+        if (res.ok) {
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.orders || json.data || []);
+            rawOrders = {};
+            list.forEach(o => { rawOrders[o.id] = o; });
 
-        async function fetchLiveOrders() {
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/orders?status=active`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                if (res.ok) {
-                    const list = await res.json();
-                    rawOrders = {};
-                    list.forEach(o => { rawOrders[o.id] = o; });
-
-                    renderWaiterDesk();
-                    renderTableGrid();
-                    checkTableRunningOrders();
-                    if (currentModalActiveTable) renderTableActionModalItems(currentModalActiveTable);
-                }
-            } catch(e) {}
+            renderWaiterDesk();
+            renderTableGrid();
+            checkTableRunningOrders();
+            if (currentModalActiveTable) renderTableActionModalItems(currentModalActiveTable);
         }
-
+    } catch (e) {
+        console.error('Waiter fetchLiveOrders error:', e);
+    }
+}
         function toggleDrawer() {
             document.getElementById('sideDrawer').classList.toggle('-translate-x-full');
             document.getElementById('drawerOverlay').classList.toggle('hidden');
@@ -1013,32 +1029,47 @@ socket.on('connect', () => {
         }
 
         async function finalizePickupDelivery() {
-            if (!pendingPickupAction) return;
-            const { tableNo, itemSummary } = pendingPickupAction;
+    if (!pendingPickupAction) return;
+    const { tableNo, itemSummary } = pendingPickupAction;
 
-            for (let k in rawOrders) {
-                if (String(rawOrders[k].table_no) === String(tableNo) && rawOrders[k].status === 'Ready') {
-                    try {
-                        await fetch(`${API_BASE_URL}/api/orders/${rawOrders[k].id}`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json', 'x-restaurant-id': RESTAURANT_ID },
-                            body: JSON.stringify({ status: 'Served' })
-                        });
-                    } catch(e) {}
+    const cleanTable = (v) => String(v ?? '').replace(/^table\s*/i, '').trim().toLowerCase();
+    const targetTable = cleanTable(tableNo);
+
+    for (let k in rawOrders) {
+        const order = rawOrders[k];
+        const sameTable = cleanTable(order.table_no ?? order.tableNo) === targetTable;
+        const isReady = String(order.status || '').trim().toLowerCase() === 'ready';
+
+        if (sameTable && isReady) {
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/orders/${order.id}`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-restaurant-id': RESTAURANT_ID
+                    },
+                    body: JSON.stringify({ status: 'Served' })
+                });
+                if (!res.ok) {
+                    console.error('Pickup status update failed:', order.id, res.status);
                 }
+            } catch (e) {
+                console.error('finalizePickupDelivery error:', e);
             }
-
-            recentPickupHistory.unshift({
-                table: tableNo,
-                items: itemSummary,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            });
-            if (recentPickupHistory.length > 5) recentPickupHistory.pop();
-
-            cancelPickupModal();
-            renderRecentPickupsUI();
-            fetchLiveOrders();
         }
+    }
+
+    recentPickupHistory.unshift({
+        table: tableNo,
+        items: itemSummary,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    });
+    if (recentPickupHistory.length > 5) recentPickupHistory.pop();
+
+    cancelPickupModal();
+    renderRecentPickupsUI();
+    fetchLiveOrders();
+}
 
         function renderRecentPickupsUI() {
             const container = document.getElementById('recentPickupsList');
@@ -1473,45 +1504,66 @@ socket.on('connect', () => {
         }
 
         async function sendOrderToKitchen() {
-            const t = document.getElementById('selectOrderTable').value;
-            const cartKeys = Object.keys(waiterCart);
+    const t = document.getElementById('selectOrderTable')?.value;
+    const cartKeys = Object.keys(waiterCart);
 
-            if (cartKeys.length === 0) {
-                alert("কার্টে খাবার যোগ করুন!");
-                return;
-            }
+    if (!t) {
+        alert("আগে একটি টেবিল সিলেক্ট করুন!");
+        return;
+    }
+    if (cartKeys.length === 0) {
+        alert("কার্টে খাবার যোগ করুন!");
+        return;
+    }
 
-            for (let k of cartKeys) {
-                const item = waiterCart[k];
-                const isPantry = item.isPantryDirect || isDirectPantryItem(k, item.category);
+    const itemsPayload = cartKeys.map(k => {
+        const item = waiterCart[k];
+        const isPantry = item.isPantryDirect || isDirectPantryItem(k, item.category);
+        return {
+            name: k,
+            item_name: k,
+            qty: Number(item.qty || 1),
+            price: Number(item.price || 0),
+            is_pantry: isPantry,
+            notes: item.isParcel ? "Parcel Pack 🛍️" : ""
+        };
+    });
 
-                const payload = {
-                    restaurant_id: RESTAURANT_ID,
-                    table_no: t,
-                    item_name: k,
-                    qty: item.qty,
-                    price: item.price * item.qty,
-                    is_pantry: isPantry,
-                    status: "Pending",
-                    notes: item.isParcel ? "Parcel Pack 🛍️" : ""
-                };
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/orders`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-restaurant-id': RESTAURANT_ID
+            },
+            body: JSON.stringify({
+                restaurantId: RESTAURANT_ID,
+                restaurant_id: RESTAURANT_ID,
+                tableNo: t,
+                table_no: t,
+                items: itemsPayload,
+                customerName: 'Waiter Order',
+                customerPhone: 'N/A'
+            })
+        });
 
-                try {
-                    await fetch(`${API_BASE_URL}/api/orders`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'x-restaurant-id': RESTAURANT_ID },
-                        body: JSON.stringify(payload)
-                    });
-                } catch(e) {}
-            }
-
-            alert(`✅ Table ${t}-এর জন্য অর্ডার সফলভাবে পাঞ্চ হয়েছে!`);
-            waiterCart = {};
-            updateCartCount();
-            closeCartModal();
-            fetchLiveOrders();
-            switchNav('calls', document.querySelectorAll('.nav-tab')[1]);
+        const data = await res.json();
+        if (!res.ok) {
+            alert(data.error || "❌ অর্ডার পাঞ্চ হয়নি, আবার চেষ্টা করুন!");
+            return;
         }
+
+        alert(`✅ Table ${t}-এর জন্য অর্ডার সফলভাবে পাঞ্চ হয়েছে!`);
+        waiterCart = {};
+        updateCartCount();
+        closeCartModal();
+        fetchLiveOrders();
+        switchNav('calls', document.querySelectorAll('.nav-tab')[1]);
+    } catch (e) {
+        console.error('sendOrderToKitchen error:', e);
+        alert("❌ সার্ভারে কানেক্ট করা যায়নি!");
+    }
+}
 
         function startVoiceRecognition() {
             if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
