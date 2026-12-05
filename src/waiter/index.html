@@ -938,104 +938,153 @@ function isDirectPantryItem(name, category) {
         }
 
         // 1. RENDER CALLS, PANTRY, & READY PICKUPS
+       
         function renderWaiterDesk() {
-            const pantryBox = document.getElementById('directServiceContainer');
-            const pantrySec = document.getElementById('directServiceSection');
-            const callsBox = document.getElementById('serviceCallsContainer');
-            const readyBox = document.getElementById('ordersReadyContainer');
-           
-            pantryBox.innerHTML = "";
-            callsBox.innerHTML = "";
-            readyBox.innerHTML = "";
+    const pantryBox = document.getElementById('directServiceContainer');
+    const pantrySec = document.getElementById('directServiceSection');
+    const callsBox = document.getElementById('serviceCallsContainer');
+    const readyBox = document.getElementById('ordersReadyContainer');
 
-            let urgent = 0;
+    if (pantryBox) pantryBox.innerHTML = "";
+    if (callsBox) callsBox.innerHTML = "";
+    if (readyBox) readyBox.innerHTML = "";
 
-            const pantryOrders = [];
-            for (let k in rawOrders) {
-                const o = rawOrders[k];
-                if (o.status !== 'Served' && o.is_pantry === true) {
-                    pantryOrders.push({ key: o.id, ...o });
-                }
-            }
+    let urgent = 0;
 
-            if (pantryOrders.length > 0) {
-                pantrySec.classList.remove('hidden');
-                document.getElementById('pantryCountBadge').innerText = `${pantryOrders.length} Direct`;
-                urgent += pantryOrders.length;
-
-                pantryOrders.forEach(p => {
-                    const div = document.createElement('div');
-                    div.className = "bg-blue-50/80 rounded-2xl p-3.5 border border-blue-200 flex items-center justify-between gap-3 shadow-xs";
-                    div.innerHTML = `
-                        <div class="flex items-center gap-2.5">
-                            <span class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
-                                <span class="material-symbols-outlined text-sm">local_drink</span>
-                            </span>
-                            <div>
-                                <div class="flex items-center gap-1.5">
-                                    <span class="px-1.5 py-0.2 bg-blue-200 text-blue-900 rounded font-extrabold text-[10px]">T-${p.table_no}</span>
-                                    <h4 class="font-bold text-xs text-blue-950">${p.qty}x ${p.item_name}</h4>
-                                </div>
-                                <p class="text-[10px] text-blue-700 font-medium">Direct Delivery (প্যান্ট্রি থেকে দিন)</p>
-                            </div>
-                        </div>
-                        <button type="button" onclick="serveDirectPantryItem('${p.key}')" class="px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-bold shadow-xs active:scale-95">
-                            Delivered
-                        </button>
-                    `;
-                    pantryBox.appendChild(div);
-                });
-            } else {
-                pantrySec.classList.add('hidden');
-            }
-
-            // Ready items from kitchen
-            const readyByTable = {};
-            for (let k in rawOrders) {
-                const o = rawOrders[k];
-                const t = String(o.table_no || "1");
-                if (o.status === 'Ready' && !t.startsWith('PARCEL-') && !o.is_pantry) {
-                    if (!readyByTable[t]) readyByTable[t] = [];
-                    readyByTable[t].push({ key: o.id, ...o });
-                }
-            }
-
-            const readyTables = Object.keys(readyByTable);
-            if (readyTables.length === 0) {
-                readyBox.innerHTML = `<div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-6 font-medium">No food ready for pickup.</div>`;
-            } else {
-                urgent += readyTables.length;
-                readyTables.forEach(t => {
-                    const readyItems = readyByTable[t];
-                    const itemNames = readyItems.map(i => `${i.qty}x ${i.item_name}`).join(', ');
-
-                    const div = document.createElement('div');
-                    div.className = "bg-card rounded-2xl p-4 border border-border-ui shadow-xs flex items-center justify-between gap-3";
-                    div.innerHTML = `
-                        <div class="flex items-center gap-3 overflow-hidden">
-                            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 border flex items-center justify-center flex-shrink-0 font-bold">
-                                <span class="material-symbols-outlined">restaurant</span>
-                            </div>
-                            <div class="overflow-hidden">
-                                <div class="flex items-center gap-1.5">
-                                    <span class="px-2 py-0.5 rounded-md bg-primary text-white font-extrabold text-[10px]">T-${t}</span>
-                                    <h4 class="font-bold text-xs text-on-surface truncate">${readyItems[0].item_name}</h4>
-                                </div>
-                                <p class="text-xs text-gray-500 truncate mt-0.5">Ready: <strong>${itemNames}</strong></p>
-                            </div>
-                        </div>
-                        <button onclick="triggerPickupConfirmation('${t}', '${itemNames.replace(/'/g, "\\'")}')" class="px-5 py-2.5 bg-primary text-white rounded-xl font-bold text-xs shadow-xs active:scale-95 flex-shrink-0">
-                            Pickup
-                        </button>
-                    `;
-                    readyBox.appendChild(div);
-                });
-            }
-
-            document.getElementById('urgentBadge').innerText = `${urgent} Urgent`;
-            renderRecentPickupsUI();
+    // 1. DIRECT PANTRY ITEMS
+    const pantryOrders = [];
+    for (let k in rawOrders) {
+        const o = rawOrders[k];
+        if (String(o.status || '').toLowerCase() !== 'served' && o.is_pantry === true) {
+            pantryOrders.push({ key: o.id, ...o });
         }
+    }
 
+    if (pantryOrders.length > 0 && pantrySec && pantryBox) {
+        pantrySec.classList.remove('hidden');
+        const badge = document.getElementById('pantryCountBadge');
+        if (badge) badge.innerText = `${pantryOrders.length} Direct`;
+        urgent += pantryOrders.length;
+
+        pantryOrders.forEach(p => {
+            const div = document.createElement('div');
+            div.className = "bg-blue-50/80 rounded-2xl p-3.5 border border-blue-200 flex items-center justify-between gap-3 shadow-xs";
+            div.innerHTML = `
+                <div class="flex items-center gap-2.5">
+                    <span class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
+                        <span class="material-symbols-outlined text-sm">local_drink</span>
+                    </span>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-1.5 py-0.2 bg-blue-200 text-blue-900 rounded font-extrabold text-[10px]">T-${p.table_no}</span>
+                            <h4 class="font-bold text-xs text-blue-950">${p.qty}x ${p.item_name}</h4>
+                        </div>
+                        <p class="text-[10px] text-blue-700 font-medium">Direct Delivery (প্যান্ট্রি থেকে দিন)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="serveDirectPantryItem('${p.key}')" class="px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-bold shadow-xs active:scale-95">
+                    Delivered
+                </button>
+            `;
+            pantryBox.appendChild(div);
+        });
+    } else if (pantrySec) {
+        pantrySec.classList.add('hidden');
+    }
+
+    // 2. SERVICE CALLS (Waiter Call / Bill Request / Water)
+    const activeCalls = [];
+    for (let k in rawCalls) {
+        const c = rawCalls[k];
+        if (!c) continue;
+        const st = String(c.status || 'pending').toLowerCase();
+        if (st !== 'resolved' && st !== 'completed' && st !== 'done') {
+            activeCalls.push({ key: c.id || k, ...c });
+        }
+    }
+
+    if (callsBox) {
+        if (activeCalls.length === 0) {
+            callsBox.innerHTML = `<div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-5 font-medium">No active service calls.</div>`;
+        } else {
+            urgent += activeCalls.length;
+            activeCalls.forEach(c => {
+                const tNo = c.table_no ?? c.tableNo ?? c.table ?? '1';
+                const reason = c.reason || c.type || c.call_type || c.message || 'Waiter Call';
+                const div = document.createElement('div');
+                div.className = "bg-red-50/80 rounded-2xl p-3.5 border border-red-200 flex items-center justify-between gap-3 shadow-xs";
+                div.innerHTML = `
+                    <div class="flex items-center gap-2.5 overflow-hidden">
+                        <span class="w-9 h-9 rounded-xl bg-red-600 text-white flex items-center justify-center font-bold flex-shrink-0">
+                            <span class="material-symbols-outlined text-base">notifications_active</span>
+                        </span>
+                        <div class="overflow-hidden">
+                            <div class="flex items-center gap-1.5">
+                                <span class="px-2 py-0.5 bg-red-200 text-red-900 rounded font-extrabold text-[10px]">T-${tNo}</span>
+                                <h4 class="font-bold text-xs text-red-950 truncate">${reason}</h4>
+                            </div>
+                            <p class="text-[10px] text-red-700 font-medium mt-0.5">Customer requested assistance</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="resolveServiceCall('${c.key}')" class="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 flex-shrink-0">
+                        Attend
+                    </button>
+                `;
+                callsBox.appendChild(div);
+            });
+        }
+    }
+
+    // 3. READY ITEMS FROM KITCHEN
+    const readyByTable = {};
+    for (let k in rawOrders) {
+        const o = rawOrders[k];
+        const t = String(o.table_no || "1");
+        const isReady = String(o.status || '').trim().toLowerCase() === 'ready';
+        if (isReady && !t.startsWith('PARCEL-') && !o.is_pantry) {
+            if (!readyByTable[t]) readyByTable[t] = [];
+            readyByTable[t].push({ key: o.id, ...o });
+        }
+    }
+
+    const readyTables = Object.keys(readyByTable);
+    if (readyBox) {
+        if (readyTables.length === 0) {
+            readyBox.innerHTML = `<div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-6 font-medium">No food ready for pickup.</div>`;
+        } else {
+            urgent += readyTables.length;
+            readyTables.forEach(t => {
+                const readyItems = readyByTable[t];
+                const itemNames = readyItems.map(i => `${i.qty}x ${i.item_name}`).join(', ');
+
+                const div = document.createElement('div');
+                div.className = "bg-card rounded-2xl p-4 border border-border-ui shadow-xs flex items-center justify-between gap-3";
+                div.innerHTML = `
+                    <div class="flex items-center gap-3 overflow-hidden">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 border flex items-center justify-center flex-shrink-0 font-bold">
+                            <span class="material-symbols-outlined">restaurant</span>
+                        </div>
+                        <div class="overflow-hidden">
+                            <div class="flex items-center gap-1.5">
+                                <span class="px-2 py-0.5 rounded-md bg-primary text-white font-extrabold text-[10px]">T-${t}</span>
+                                <h4 class="font-bold text-xs text-on-surface truncate">${readyItems[0].item_name}</h4>
+                            </div>
+                            <p class="text-xs text-gray-500 truncate mt-0.5">Ready: <strong>${itemNames}</strong></p>
+                        </div>
+                    </div>
+                    <button onclick="triggerPickupConfirmation('${t}', '${itemNames.replace(/'/g, "\\'")}')" class="px-5 py-2.5 bg-primary text-white rounded-xl font-bold text-xs shadow-xs active:scale-95 flex-shrink-0">
+                        Pickup
+                    </button>
+                `;
+                readyBox.appendChild(div);
+            });
+        }
+    }
+
+    const urgentEl = document.getElementById('urgentBadge');
+    if (urgentEl) urgentEl.innerText = `${urgent} Urgent`;
+    renderRecentPickupsUI();
+}
         async function serveDirectPantryItem(orderId) {
             try {
                 await fetch(`${API_BASE_URL}/api/orders/${orderId}`, {
