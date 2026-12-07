@@ -714,46 +714,94 @@
 
         async function fetchLiveOrders() {
             try {
-                const res = await fetch(`${API_BASE_URL}/api/orders?status=active`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
+                const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
+                if (!restId) return;
+
+                const res = await fetch(`${API_BASE_URL}/api/orders?status=active`, {
+                    headers: { 'x-restaurant-id': restId }
+                });
                 if (res.ok) {
-                    const list = await res.json();
+                    const json = await res.json();
+                    const list = Array.isArray(json) ? json : (json.orders || json.data || []);
+
                     currentOrdersByTable = {};
                     let pendingCount = 0;
                     let parcelCount = 0;
 
                     list.forEach(o => {
-                        const t = String(o.table_no || "1");
-                        if (!currentOrdersByTable[t]) currentOrdersByTable[t] = [];
-                        currentOrdersByTable[t].push({ key: o.id, item: o.item_name, ...o });
+                        const st = String(o.status || '').trim().toLowerCase();
+                        const pay = String(o.payment || '').trim().toLowerCase();
+                        if (st === 'completed' || st === 'voided' || st === 'cancelled' || pay === 'paid') return;
 
-                        if (!o.skip_kitchen && o.kitchen_status !== 'HandedOver' && o.status !== 'Ready') {
+                        const t = String(o.table_no || o.tableNo || "1");
+                        if (!currentOrdersByTable[t]) currentOrdersByTable[t] = [];
+                        currentOrdersByTable[t].push({
+                            key: o.id,
+                            item: o.item_name || o.item,
+                            ...o
+                        });
+
+                        if (!o.skip_kitchen && o.kitchen_status !== 'HandedOver' && st !== 'ready' && st !== 'served') {
                             pendingCount++;
                         }
-                        if (t.startsWith("PARCEL-") || o.is_parcel) parcelCount++;
+                        if (t.toUpperCase().startsWith("PARCEL-") || o.is_parcel) parcelCount++;
                     });
 
-                    renderBillingTableCards();
-                    document.getElementById('statActiveTables').innerText = Object.keys(currentOrdersByTable).filter(t => !t.startsWith("PARCEL-")).length;
-                    document.getElementById('statActiveParcels').innerText = parcelCount;
-                    document.getElementById('statPendingOrders').innerText = pendingCount;
-                    document.getElementById('activeTablesBadge').innerText = `${Object.keys(currentOrdersByTable).length} Orders`;
+                    if (typeof renderBillingTableCards === 'function') renderBillingTableCards();
+
+                    const elActive = document.getElementById('statActiveTables');
+                    const elParcel = document.getElementById('statActiveParcels');
+                    const elPending = document.getElementById('statPendingOrders');
+                    const elBadge = document.getElementById('activeTablesBadge');
+
+                    if (elActive) elActive.innerText = Object.keys(currentOrdersByTable).filter(t => !t.toUpperCase().startsWith("PARCEL-")).length;
+                    if (elParcel) elParcel.innerText = parcelCount;
+                    if (elPending) elPending.innerText = pendingCount;
+                    if (elBadge) elBadge.innerText = `${Object.keys(currentOrdersByTable).length} Orders`;
                 }
-            } catch(e) {}
+            } catch (e) {
+                console.error('Billing fetchLiveOrders error:', e);
+            }
         }
 
         async function fetchSalesHistory() {
             try {
-                const res = await fetch(`${API_BASE_URL}/api/sales`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
+                const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
+                if (!restId) return;
+
+                const res = await fetch(`${API_BASE_URL}/api/sales/history`, {
+                    headers: { 'x-restaurant-id': restId }
+                });
                 if (res.ok) {
-                    salesHistoryCache = await res.json();
+                    const rawList = await res.json();
+                    const list = Array.isArray(rawList) ? rawList : (rawList.sales || rawList.data || []);
+
+                    // DB-er snake_case column-guloke frontend format-er sathe normalize kora
+                    salesHistoryCache = list.map(b => {
+                        const created = b.created_at ? new Date(b.created_at) : new Date();
+                        return {
+                            ...b,
+                            invoiceNo: b.invoice_no || b.invoiceNo,
+                            tableNo: b.table_no || b.tableNo,
+                            grandTotal: parseFloat(b.grand_total ?? b.grandTotal ?? 0),
+                            paymentMode: b.payment_mode || b.paymentMode || 'Cash',
+                            dateStr: b.dateStr || created.toLocaleDateString('en-IN'),
+                            timeStr: b.timeStr || created.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+                        };
+                    });
+
                     let todayRev = 0;
                     const todayStr = new Date().toLocaleDateString('en-IN');
                     salesHistoryCache.forEach(b => {
                         if (b.dateStr === todayStr) todayRev += parseFloat(b.grandTotal || 0);
                     });
-                    document.getElementById('statTodayRevenue').innerText = `₹${todayRev}`;
+
+                    const elRev = document.getElementById('statTodayRevenue');
+                    if (elRev) elRev.innerText = `₹${todayRev.toFixed(0)}`;
                 }
-            } catch(e) {}
+            } catch (e) {
+                console.error('Billing fetchSalesHistory error:', e);
+            }
         }
 
         function renderBillingTableCards() {

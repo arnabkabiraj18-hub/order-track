@@ -962,10 +962,10 @@ app.post('/api/combos', verifySubscription, async (req, res) => {
     res.json({ success: true, combo: req.body });
 });
 
-app.get('/api/sales/history', verifySubscription, async (req, res) => {
+async function handleGetSalesHistory(req, res) {
     try {
         const requestedDays = parseInt(req.query.days) || 30;
-        const maxPlanDays = req.planLimits.dataMonths === -1 ? 3650 : req.planLimits.dataMonths * 30;
+        const maxPlanDays = req.planLimits?.dataMonths === -1 ? 3650 : (req.planLimits?.dataMonths || 1) * 30;
         const effectiveDays = Math.min(requestedDays, maxPlanDays);
 
         const result = await pool.query(
@@ -977,9 +977,13 @@ app.get('/api/sales/history', verifySubscription, async (req, res) => {
 
         res.json(result.rows);
     } catch (err) {
+        console.error('Sales history error:', err);
         res.status(500).json({ error: "Failed to fetch sales history." });
     }
-});
+}
+
+app.get('/api/sales/history', verifySubscription, handleGetSalesHistory);
+app.get('/api/sales', verifySubscription, handleGetSalesHistory);
 
 // ================= STAFF / WAITER MANAGEMENT APIS (Enforces Pro Plan Max 2 Waiters) =================
 app.get('/api/admin/staff/:restaurantId', verifySubscription, async (req, res) => {
@@ -1163,26 +1167,66 @@ app.get('/api/billing/orders/:restaurantId', verifySubscription, async (req, res
 
 app.post('/api/billing/checkout', verifySubscription, async (req, res) => {
     try {
-        const { orderId, amount, paymentMethod } = req.body;
-        if (!orderId || !amount) {
-            return res.status(400).json({ error: "Order ID and amount are required!" });
+        const { orderId, tableNo, amount, paymentMethod } = req.body;
+        const restId = req.restaurantId || req.headers['x-restaurant-id'];
+
+        if ((!orderId && !tableNo) || !amount) {
+            return res.status(400).json({ error: "Order ID/Table No and amount are required!" });
         }
 
         const invoiceNo = 'INV_' + Date.now();
-        const orderRes = await pool.query("SELECT * FROM orders WHERE id = $1", [orderId]);
-        if (orderRes.rows.length === 0) return res.status(404).json({ error: "Order not found." });
-        const order = orderRes.rows[0];
+        let targetTableNo = tableNo;
+        let targetRestId = restId;
 
-        await pool.query("UPDATE orders SET payment = 'Paid', status = 'Completed' WHERE id = $1", [orderId]);
-        
+        if (orderId) {
+            const orderRes = await pool.query("SELECT * FROM orders WHERE id = $1", [orderId]);
+            if (orderRes.rows.length === 0) {
+                return res.status(404).json({ error: "Order not found." });
+            }
+            const order = orderRes.rows[0];
+            targetTableNo = order.table_no;
+            targetRestId = order.restaurant_id;
+
+            await pool.query("UPDATE orders SET payment = 'Paid', status = 'Completed' WHERE id = $1", [orderId]);
+        } else {
+            await pool.query(
+                `UPDATE orders SET payment = 'Paid', status = 'Completed'
+                 WHERE restaurant_id = $1 AND TRIM(table_no::text) = $2
+                   AND LOWER(status) NOT IN ('completed', 'voided', 'cancelled')`,
+                [targetRestId, String(targetTableNo).trim()]
+            );
+        }
+
         await pool.query(
             `INSERT INTO sales_invoices (restaurant_id, invoice_no, table_no, grand_total, payment_mode) 
              VALUES ($1, $2, $3, $4, $5)`,
-            [order.restaurant_id, invoiceNo, order.table_no, amount, paymentMethod || 'Cash']
+            [targetRestId, invoiceNo, targetTableNo, amount, paymentMethod || 'Cash']
         );
+
+        // Oi table-er kono active Bill Req ba Service Call thakle seta resolved kore debe
+        try {
+            if (typeof ensureServiceCallsTable === 'function') {
+                await ensureServiceCallsTable();
+            }
+            await pool.query(
+                `UPDATE service_calls SET status = 'Resolved'
+                 WHERE restaurant_id = $1 AND TRIM(table_no::text) = $2
+                   AND LOWER(status) NOT IN ('resolved', 'completed', 'done')`,
+                [targetRestId, String(targetTableNo).trim()]
+            );
+        } catch (callErr) {
+            console.error('Checkout service_calls clear warning:', callErr);
+        }
+
+        // Waiter, Admin ar Billing screen-e table auto Free korbe
+        io.to(`resto_${targetRestId}`).emit('order_status_updated', { tableNo: targetTableNo, paid: true });
+        io.to(String(targetRestId)).emit('order_status_updated', { tableNo: targetTableNo, paid: true });
+        io.to(`resto_${targetRestId}`).emit('service_call_updated', { tableNo: targetTableNo, paid: true });
+        io.to(String(targetRestId)).emit('service_call_updated', { tableNo: targetTableNo, paid: true });
 
         res.json({ success: true, invoiceId: invoiceNo, message: "Payment processed successfully." });
     } catch (err) {
+        console.error('Payment checkout error:', err);
         res.status(500).json({ error: "Payment checkout failed." });
     }
 });
