@@ -411,8 +411,36 @@
 
     <!-- SCRIPT & API ENGINE -->
     <script>
-        const API_BASE_URL = "http://localhost:5000";
-        const RESTAURANT_ID = sessionStorage.getItem('CV_DEVICE_REST_ID') || "REST_001";
+        const API_BASE_URL = window.location.origin;
+
+        const _urlParams = new URLSearchParams(window.location.search);
+        const _urlRestId = _urlParams.get('restaurantId')
+            || _urlParams.get('restaurant_id')
+            || _urlParams.get('rest')
+            || _urlParams.get('id');
+
+        if (_urlRestId) {
+            localStorage.setItem('restaurantId', _urlRestId);
+        }
+
+        let RESTAURANT_ID = _urlRestId
+            || localStorage.getItem('restaurantId')
+            || localStorage.getItem('restId')
+            || '';
+
+        function setBillingRestId(id) {
+            if (!id) return;
+            RESTAURANT_ID = String(id).trim();
+            localStorage.setItem('restaurantId', RESTAURANT_ID);
+            localStorage.setItem('restId', RESTAURANT_ID);
+        }
+
+        function getBillingRestId() {
+            if (RESTAURANT_ID) return RESTAURANT_ID;
+            const saved = localStorage.getItem('restaurantId') || localStorage.getItem('restId') || '';
+            if (saved) RESTAURANT_ID = saved;
+            return RESTAURANT_ID;
+        }
 
         let staffBranding = { name: "OrderTrack Resto", address: "Kolkata", gstin: "", isGstinVerified: false, chargeGstToCustomer: false, upi: "restaurant@okaxis" };
         let activeBillingTable = null;
@@ -462,73 +490,183 @@
         }
 
         // AUTHENTICATION CHECK & HANDLERS
-        if (sessionStorage.getItem('BILLING_AUTHENTICATED') === 'true') {
-            document.getElementById('billingAuthScreen').style.display = 'none';
+        const BILLING_AUTH_EXPIRY_KEY = 'BILLING_AUTH_EXPIRY';
+        const BILLING_DEVICE_VERIFIED_KEY = 'BILLING_DEVICE_VERIFIED';
+        const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+
+        function getBillingRestId() {
+            return localStorage.getItem('restaurantId')
+                || (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '')
+                || '';
+        }
+
+        function unlockBillingDesk(saveFifteenDays = false) {
+            if (saveFifteenDays) {
+                localStorage.setItem(BILLING_AUTH_EXPIRY_KEY, String(Date.now() + FIFTEEN_DAYS_MS));
+                localStorage.setItem(BILLING_DEVICE_VERIFIED_KEY, 'true');
+            }
+            sessionStorage.setItem('BILLING_AUTHENTICATED', 'true');
+
+            const authScreen = document.getElementById('billingAuthScreen');
+            if (authScreen) authScreen.style.display = 'none';
+
+            const restId = getBillingRestId();
+            if (typeof socket !== 'undefined' && socket && socket.connected && restId) {
+                socket.emit('join_restaurant', restId);
+            }
+            if (typeof fetchAllPosData === 'function') {
+                fetchAllPosData();
+            }
+        }
+
+        function logoutBillingDesk(fullReset = false) {
+            sessionStorage.removeItem('BILLING_AUTHENTICATED');
+            localStorage.removeItem(BILLING_AUTH_EXPIRY_KEY);
+            if (fullReset) {
+                localStorage.removeItem(BILLING_DEVICE_VERIFIED_KEY);
+            }
+
+            const authScreen = document.getElementById('billingAuthScreen');
+            if (authScreen) authScreen.style.display = 'flex';
+
+            if (localStorage.getItem(BILLING_DEVICE_VERIFIED_KEY) === 'true' && !fullReset) {
+                switchToPinView();
+            } else {
+                switchToEmailView();
+            }
         }
 
         function switchToPinView() {
-            document.getElementById('authEmailPasswordView').classList.add('hidden');
-            document.getElementById('authPinView').classList.remove('hidden');
-            document.getElementById('authSubtitle').innerText = "অ্যাডমিন প্যানেল থেকে সেট করা ৬-ডিজিট পিন দিন:";
+            document.getElementById('authEmailPasswordView')?.classList.add('hidden');
+            document.getElementById('authPinView')?.classList.remove('hidden');
+            const sub = document.getElementById('authSubtitle');
+            if (sub) sub.innerText = "অ্যাডমিন প্যানেল থেকে সেট করা ৬-ডিজিট পিন দিন:";
         }
 
         function switchToEmailView() {
-            document.getElementById('authPinView').classList.add('hidden');
-            document.getElementById('authEmailPasswordView').classList.remove('hidden');
-            document.getElementById('authSubtitle').innerText = "প্রথমবার রেজিস্টার্ড ফোন/ইমেল ও পাসওয়ার্ড দিন";
+            document.getElementById('authPinView')?.classList.add('hidden');
+            document.getElementById('authEmailPasswordView')?.classList.remove('hidden');
+            const sub = document.getElementById('authSubtitle');
+            if (sub) sub.innerText = "প্রথমবার রেজিস্টার্ড ফোন/ইমেল ও পাসওয়ার্ড দিন (১৫ দিন লগইন থাকবে)";
+        }
+
+        // পেজ লোড হলেই ১৫ দিনের ভ্যালিডিটি চেক করবে
+        function checkBillingAuthOnLoad() {
+            const expiry = Number(localStorage.getItem(BILLING_AUTH_EXPIRY_KEY) || 0);
+            const isDeviceVerified = localStorage.getItem(BILLING_DEVICE_VERIFIED_KEY) === 'true';
+
+            if (expiry > Date.now()) {
+                // ১৫ দিনের মধ্যে আছে — সরাসরি আনলক
+                sessionStorage.setItem('BILLING_AUTHENTICATED', 'true');
+                const authScreen = document.getElementById('billingAuthScreen');
+                if (authScreen) authScreen.style.display = 'none';
+            } else {
+                // ১৫ দিন শেষ বা নতুন ডিভাইস — আবার লগইন চাইবে
+                sessionStorage.removeItem('BILLING_AUTHENTICATED');
+                localStorage.removeItem(BILLING_AUTH_EXPIRY_KEY);
+
+                const authScreen = document.getElementById('billingAuthScreen');
+                if (authScreen) authScreen.style.display = 'flex';
+
+                // ১৫ দিন পার হয়ে গেলে পাসওয়ার্ড চাইবে, আর আগে ভেরিফায়েড না হলেও পাসওয়ার্ড চাইবে
+                if (expiry > 0 && expiry <= Date.now()) {
+                    localStorage.removeItem(BILLING_DEVICE_VERIFIED_KEY);
+                    switchToEmailView();
+                } else if (isDeviceVerified) {
+                    switchToPinView();
+                } else {
+                    switchToEmailView();
+                }
+            }
         }
 
         async function verifyFirstTimeLogin() {
-            const emailOrPhone = document.getElementById('inputAuthEmail').value.trim();
-            const password = document.getElementById('inputAuthPass').value.trim();
+            const emailOrPhone = document.getElementById('inputAuthEmail')?.value.trim();
+            const password = document.getElementById('inputAuthPass')?.value.trim();
             if (!emailOrPhone || !password) {
                 alert("দয়া করে ইমেল/ফোন ও পাসওয়ার্ড লিখুন।");
                 return;
             }
             try {
+                const headers = { 'Content-Type': 'application/json' };
+                const currentRestId = getBillingRestId();
+                if (currentRestId) headers['x-restaurant-id'] = currentRestId;
+
                 const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'x-restaurant-id': RESTAURANT_ID },
-                    body: JSON.stringify({ identifier: emailOrPhone, password: password })
+                    headers,
+                    body: JSON.stringify({
+                        identifier: emailOrPhone,
+                        email: emailOrPhone,
+                        phone: emailOrPhone,
+                        password: password
+                    })
                 });
+                const data = await res.json().catch(() => ({}));
                 if (res.ok) {
-                    document.getElementById('billingAuthScreen').style.display = 'none';
-                    sessionStorage.setItem('BILLING_AUTHENTICATED', 'true');
+                    const returnedRestId = data.restaurantId
+                        || data.restaurant_id
+                        || data.user?.restaurantId
+                        || data.user?.restaurant_id
+                        || data.restaurant?.id
+                        || data.data?.restaurantId
+                        || data.data?.restaurant_id;
+
+                    if (returnedRestId) {
+                        setBillingRestId(returnedRestId);
+                    }
+                    unlockBillingDesk(true);
                 } else {
-                    alert("❌ লগইন ব্যর্থ হয়েছে! সঠিক তথ্য দিন।");
+                    alert(data.error || data.message || "❌ লগইন ব্যর্থ হয়েছে! সঠিক তথ্য দিন।");
                 }
-            } catch(e) {
-                document.getElementById('billingAuthScreen').style.display = 'none';
-                sessionStorage.setItem('BILLING_AUTHENTICATED', 'true');
+            } catch (e) {
+                console.error('Billing login error:', e);
+                alert("❌ সার্ভারে কানেক্ট করা যাচ্ছে না, ইন্টারনেট চেক করে আবার চেষ্টা করুন।");
             }
         }
 
         async function verifyBillingPin() {
-            const enteredPin = document.getElementById('inputBillingPin').value.trim();
+            const enteredPin = document.getElementById('inputBillingPin')?.value.trim();
+            const restId = getBillingRestId();
+
+            if (!restId) {
+                alert("প্রথমবার এই ডিভাইসে ইমেল/ফোন ও পাসওয়ার্ড দিয়ে লগইন করুন।");
+                switchToEmailView();
+                return;
+            }
+            if (!enteredPin) {
+                alert("দয়া করে ৬-ডিজিট পিন লিখুন।");
+                return;
+            }
+
             try {
-                const res = await fetch(`${API_BASE_URL}/api/pins`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                const data = await res.json();
-                const validPin = data.billing_pin || '999999';
+                const res = await fetch(`${API_BASE_URL}/api/pins`, {
+                    headers: { 'x-restaurant-id': restId }
+                });
+                const data = await res.json().catch(() => ({}));
+                const validPin = String(data.billing_pin || data.pins?.billing_pin || data.data?.billing_pin || '999999').trim();
+
                 if (enteredPin === validPin) {
-                    document.getElementById('billingAuthScreen').style.display = 'none';
-                    sessionStorage.setItem('BILLING_AUTHENTICATED', 'true');
+                    unlockBillingDesk(true);
                 } else {
                     alert("❌ ভুল পিন! সঠিক ৬-ডিজিট পিন দিন।");
                 }
-            } catch(e) {
-                if (enteredPin === '999999' || enteredPin === '') {
-                    document.getElementById('billingAuthScreen').style.display = 'none';
-                    sessionStorage.setItem('BILLING_AUTHENTICATED', 'true');
-                } else {
-                    alert("❌ ভুল পিন!");
-                }
+            } catch (e) {
+                console.error('Billing PIN verify error:', e);
+                alert("❌ পিন যাচাই করা যাচ্ছে না, আবার চেষ্টা করুন।");
             }
         }
 
+        // প্রথমবার পেজ খুললেই চেক রান হবে
+        checkBillingAuthOnLoad();
+
         const socket = io(API_BASE_URL);
         socket.on('connect', () => {
-            socket.emit('join_restaurant', RESTAURANT_ID);
-            fetchAllPosData();
+            const restId = getBillingRestId();
+            if (restId) socket.emit('join_restaurant', restId);
+            if (sessionStorage.getItem('BILLING_AUTHENTICATED') === 'true') {
+                fetchAllPosData();
+            }
         });
 
         socket.on('new_order_placed', () => { fetchLiveOrders(); });
@@ -542,21 +680,25 @@
             await fetchLiveOrders();
             await fetchSalesHistory();
             const savedLang = localStorage.getItem('POS_LANG') || 'bn';
-            document.getElementById('langSelector').value = savedLang;
-            changeLanguage(savedLang);
+            const langEl = document.getElementById('langSelector');
+            if (langEl) langEl.value = savedLang;
+            if (typeof changeLanguage === 'function') changeLanguage(savedLang);
         }
 
         async function fetchBranding() {
             try {
-                const res = await fetch(`${API_BASE_URL}/api/branding`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
+                const res = await fetch(`${API_BASE_URL}/api/branding`, {
+                    headers: { 'x-restaurant-id': getBillingRestId() }
+                });
                 if (res.ok) {
                     const b = await res.json();
                     if (b) {
                         staffBranding = { ...staffBranding, ...b };
-                        document.getElementById('billingBrandTitle').innerText = staffBranding.name;
+                        const titleEl = document.getElementById('billingBrandTitle');
+                        if (titleEl) titleEl.innerText = staffBranding.name;
                     }
                 }
-            } catch(e) {}
+            } catch (e) {}
         }
 
         async function fetchMenuItems() {
