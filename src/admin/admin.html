@@ -1542,13 +1542,43 @@ function renderLiveFloorRadar() {
     if (elCook) elCook.innerText = cookingTotal;
     if (elDirty) elDirty.innerText = dirtyTotal;
 }
-async function fetchAdminCalls() {
+function getAdminRestId() {
+    return (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
+        || localStorage.getItem('restaurantId')
+        || localStorage.getItem('restId')
+        || '';
+}
+
+function getAdminApiBase() {
+    return (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : '';
+}
+
+async function fetchAdminActiveOrders() {
     try {
-        const restId = (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID) || localStorage.getItem('restaurantId') || '';
-        const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : '';
+        const restId = getAdminRestId();
         if (!restId) return;
 
-        const res = await fetch(`${base}/api/calls`, {
+        const res = await fetch(`${getAdminApiBase()}/api/orders?status=active`, {
+            headers: { 'x-restaurant-id': restId }
+        });
+        if (res.ok) {
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.orders || json.data || []);
+            rawOrders = {};
+            list.forEach(o => { rawOrders[o.id] = o; });
+            renderLiveFloorRadar();
+        }
+    } catch (e) {
+        console.error('Admin fetchAdminActiveOrders error:', e);
+    }
+}
+
+async function fetchAdminCalls() {
+    try {
+        const restId = getAdminRestId();
+        if (!restId) return;
+
+        const res = await fetch(`${getAdminApiBase()}/api/calls`, {
             headers: { 'x-restaurant-id': restId }
         });
         if (res.ok) {
@@ -1563,20 +1593,41 @@ async function fetchAdminCalls() {
     }
 }
 
+function attachAdminFloorSocket(sock) {
+    if (!sock || typeof sock.on !== 'function' || sock._adminFloorBound) return;
+    sock._adminFloorBound = true;
+
+    const restId = getAdminRestId();
+    if (restId && sock.connected) sock.emit('join_restaurant', restId);
+
+    sock.on('connect', () => {
+        const rid = getAdminRestId();
+        if (rid) sock.emit('join_restaurant', rid);
+        fetchAdminActiveOrders();
+        fetchAdminCalls();
+    });
+    sock.on('new_order_placed', fetchAdminActiveOrders);
+    sock.on('order_status_updated', fetchAdminActiveOrders);
+    sock.on('new_service_call', fetchAdminCalls);
+    sock.on('service_call_updated', fetchAdminCalls);
+}
+
 if (!window._adminFloorTimerStarted) {
     window._adminFloorTimerStarted = true;
-    setTimeout(fetchAdminCalls, 1200);
-    setInterval(() => {
-        if (typeof renderLiveFloorRadar === 'function') renderLiveFloorRadar();
-    }, 30000);
 
-    if (typeof socket !== 'undefined' && socket && typeof socket.on === 'function') {
-        socket.on('new_service_call', fetchAdminCalls);
-        socket.on('service_call_updated', fetchAdminCalls);
-        socket.on('order_status_updated', () => {
-            if (typeof fetchLiveOrders === 'function') fetchLiveOrders();
-        });
-    }
+    // পেজ লোড হতেই অর্ডার ও কল লোড করবে
+    setTimeout(() => {
+        fetchAdminActiveOrders();
+        fetchAdminCalls();
+        if (typeof socket !== 'undefined') attachAdminFloorSocket(socket);
+        if (typeof appSocket !== 'undefined') attachAdminFloorSocket(appSocket);
+    }, 800);
+
+    // প্রতি ১৫ সেকেন্ডে সিঙ্ক ও ৩০ মিনিট টাইমার আপডেট
+    setInterval(() => {
+        fetchAdminActiveOrders();
+        fetchAdminCalls();
+    }, 15000);
 }
 
         async function adminForceResetTable(t) {
