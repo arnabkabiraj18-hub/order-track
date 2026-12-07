@@ -1226,61 +1226,210 @@ function isDirectPantryItem(name, category) {
         }
 
         // 3. TABLE GRID WITH COLOR-CODING
-        function renderTableGrid() {
-            const grid = document.getElementById('tableGrid');
-            if (!grid) return;
-            grid.innerHTML = "";
+      const OVERSTAY_LIMIT_MINS = 30;
+let overstayNotifiedMap = {}; // ek seating-e bar-bar spam bondho korbe
 
-            const baseKeys = Object.keys(rawTables).length > 0 ? Object.keys(rawTables) : ["1","2","3","4","5","6","7","8"];
+function normalizeTableKey(v) {
+    return String(v ?? '').replace(/^table\s*/i, '').trim().toUpperCase();
+}
 
-            let displayKeys = [];
-            baseKeys.forEach(t => {
-                if (activeSplitTablesMap[t] && Array.isArray(activeSplitTablesMap[t])) {
-                    displayKeys.push(...activeSplitTablesMap[t]);
-                } else {
-                    displayKeys.push(t);
+function showOverstayAlertBanner(tableNo, mins) {
+    let box = document.getElementById('waiterOverstayToastBox');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'waiterOverstayToastBox';
+        box.className = 'fixed top-4 right-4 z-[9998] flex flex-col gap-2 max-w-xs w-[90vw] pointer-events-none';
+        document.body.appendChild(box);
+    }
+
+    const toastId = `overstay-toast-${normalizeTableKey(tableNo)}`;
+    const existing = document.getElementById(toastId);
+    if (existing) existing.remove();
+
+    const toast = document.createElement('div');
+    toast.id = toastId;
+    toast.className = 'pointer-events-auto bg-red-600 text-white rounded-2xl p-3.5 shadow-xl border border-red-400 flex items-start justify-between gap-3';
+    toast.innerHTML = `
+        <div class="flex items-start gap-2.5">
+            <span class="material-symbols-outlined text-xl mt-0.5 animate-pulse">timer</span>
+            <div>
+                <div class="font-extrabold text-xs">⏰ Table T-${tableNo} Overstay (${mins}m+)</div>
+                <p class="text-[11px] text-red-100 mt-0.5">৩০ মিনিটের বেশি সময় ধরে টেবিলটি দখল হয়ে আছে — চেক করুন।</p>
+            </div>
+        </div>
+        <button type="button" onclick="this.parentElement.remove()" class="text-white/80 hover:text-white font-bold text-sm px-1">✕</button>
+    `;
+    box.appendChild(toast);
+
+    if (typeof triggerHapticAndSound === 'function') {
+        triggerHapticAndSound();
+    }
+}
+
+function renderTableGrid() {
+    const grid = document.getElementById('tableGrid');
+    if (!grid) return;
+    grid.innerHTML = "";
+
+    const baseKeys = Object.keys(rawTables).length > 0 ? Object.keys(rawTables) : ["1", "2", "3", "4", "5", "6", "7", "8"];
+
+    let displayKeys = [];
+    baseKeys.forEach(t => {
+        if (activeSplitTablesMap[t] && Array.isArray(activeSplitTablesMap[t])) {
+            displayKeys.push(...activeSplitTablesMap[t]);
+        } else {
+            displayKeys.push(t);
+        }
+    });
+
+    const finishedStatuses = ['completed', 'voided', 'cancelled', 'canceled', 'closed'];
+
+    displayKeys.forEach(t => {
+        const tKey = normalizeTableKey(t);
+
+        // Billing 'Completed' na howa porjonto (Served shoho) sob active order dhorbe
+        const tableOrders = Object.values(rawOrders).filter(o => {
+            if (!o) return false;
+            const sameTable = normalizeTableKey(o.table_no ?? o.tableNo) === tKey;
+            const st = String(o.status || '').trim().toLowerCase();
+            return sameTable && !finishedStatuses.includes(st);
+        });
+
+        // Customer Bill Request koreche kina check
+        const activeTableCalls = Object.values(rawCalls || {}).filter(c => {
+            if (!c) return false;
+            const sameTable = normalizeTableKey(c.table_no ?? c.tableNo ?? c.table) === tKey;
+            const st = String(c.status || 'pending').trim().toLowerCase();
+            return sameTable && !['resolved', 'completed', 'done'].includes(st);
+        });
+
+        const hasBillReq = activeTableCalls.some(c => {
+            const txt = `${c.reason || ''} ${c.type || ''} ${c.call_type || ''} ${c.message || ''}`.toLowerCase();
+            return txt.includes('bill') || txt.includes('pay') || txt.includes('check') || txt.includes('বিল');
+        });
+
+        const hasReady = tableOrders.some(o => String(o.status || '').trim().toLowerCase() === 'ready');
+        const hasOrdered = tableOrders.some(o => {
+            const st = String(o.status || '').trim().toLowerCase();
+            return ['pending', 'cooking', 'preparing', 'confirmed', 'new'].includes(st);
+        });
+        const hasServed = tableOrders.some(o => String(o.status || '').trim().toLowerCase() === 'served');
+
+        const isOccupied = tableOrders.length > 0 || hasBillReq;
+        const isDirty = dirtyTablesMap[t] === true;
+        const isSplitSubTable = /[A-Z]$/.test(t);
+
+        // Table koto minute dhore occupied ache tar hisab
+        let elapsedMins = 0;
+        let seatingKey = '';
+        if (tableOrders.length > 0) {
+            let oldestTs = Infinity;
+            let oldestId = '';
+            tableOrders.forEach(o => {
+                const rawTime = o.created_at || o.createdAt || o.timestamp;
+                const ts = rawTime ? new Date(rawTime).getTime() : NaN;
+                if (!isNaN(ts) && ts < oldestTs) {
+                    oldestTs = ts;
+                    oldestId = String(o.id || '');
                 }
             });
-
-            displayKeys.forEach(t => {
-                const tableOrders = Object.values(rawOrders).filter(o => String(o.table_no) === String(t) && o.status !== 'Served');
-                const hasReady = tableOrders.some(o => o.status === 'Ready');
-                const isOccupied = tableOrders.length > 0;
-                const isDirty = dirtyTablesMap[t] === true;
-                const isSplitSubTable = /[A-Z]$/.test(t);
-
-                let bgCard = "bg-card";
-                let borderStyle = "border-border-ui";
-                let icon = "deck";
-                let text = "Free";
-                let textColor = "text-gray-500";
-                let pulseDot = false;
-
-                if (isDirty && !isOccupied) {
-                    bgCard = "bg-red-50/70"; borderStyle = "border-red-400 border-2"; icon = "cleaning_services"; text = "Dirty"; textColor = "text-red-700";
-                } else if (hasReady) {
-                    bgCard = "bg-emerald-50 border-2 border-emerald-500"; borderStyle = "border-emerald-500"; icon = "room_service"; text = "Ready"; textColor = "text-emerald-800"; pulseDot = true;
-                } else if (isOccupied) {
-                    bgCard = "bg-blue-50/60 border-2 border-blue-400"; borderStyle = "border-blue-400"; icon = "restaurant"; text = "Running"; textColor = "text-blue-900";
-                }
-
-                const d = document.createElement('div');
-                d.className = `${bgCard} rounded-2xl p-2.5 border ${borderStyle} relative flex flex-col items-center justify-between h-24 text-center cursor-pointer shadow-2xs transition-all active:scale-95`;
-                d.onclick = () => openTableActionModal(t, isOccupied, isDirty);
-
-                d.innerHTML = `
-                    ${pulseDot ? `<span class="w-2.5 h-2.5 rounded-full bg-primary absolute top-2 right-2 animate-ping"></span>` : ''}
-                    <div class="flex justify-between w-full text-[10px] font-bold ${textColor}">
-                        <span class="${isSplitSubTable ? 'text-primary font-extrabold' : ''}">T${t}</span>
-                        <span>${isDirty ? 'CLEAN' : ''}</span>
-                    </div>
-                    <span class="material-symbols-outlined text-xl ${textColor}">${icon}</span>
-                    <span class="text-[9px] font-bold ${textColor} truncate w-full">${isOccupied ? text : (isDirty ? 'Needs Cleaning' : 'Free')}</span>
-                `;
-                grid.appendChild(d);
-            });
+            if (oldestTs !== Infinity) {
+                elapsedMins = Math.max(0, Math.floor((Date.now() - oldestTs) / 60000));
+                seatingKey = `${tKey}_${oldestId}`;
+            }
         }
 
+        const isOverstay = isOccupied && elapsedMins >= OVERSTAY_LIMIT_MINS;
+
+        // 30 minute cross korle Waiter-ke ekbar sound + alert toast pathabe
+        if (isOverstay && seatingKey && overstayNotifiedMap[tKey] !== seatingKey) {
+            overstayNotifiedMap[tKey] = seatingKey;
+            showOverstayAlertBanner(t, elapsedMins);
+        } else if (!isOccupied) {
+            delete overstayNotifiedMap[tKey];
+            const oldToast = document.getElementById(`overstay-toast-${tKey}`);
+            if (oldToast) oldToast.remove();
+        }
+
+        // Priority onujayi Color & Status
+        let cardStyle = "bg-white border border-gray-300";
+        let icon = "deck";
+        let text = "Free";
+        let textColor = "text-gray-500";
+        let dotClass = "";
+
+        if (hasBillReq) {
+            cardStyle = "bg-purple-100 border-2 border-purple-600";
+            icon = "receipt_long";
+            text = "Bill Req";
+            textColor = "text-purple-900";
+            dotClass = "bg-purple-600";
+        } else if (hasReady) {
+            cardStyle = "bg-emerald-100 border-2 border-emerald-600";
+            icon = "room_service";
+            text = "Food Ready";
+            textColor = "text-emerald-900";
+            dotClass = "bg-emerald-600";
+        } else if (hasOrdered) {
+            cardStyle = "bg-amber-100 border-2 border-amber-500";
+            icon = "soup_kitchen";
+            text = "Ordered";
+            textColor = "text-amber-900";
+            dotClass = "bg-amber-500";
+        } else if (hasServed) {
+            cardStyle = "bg-blue-100 border-2 border-blue-500";
+            icon = "restaurant";
+            text = "Running";
+            textColor = "text-blue-900";
+        } else if (isDirty) {
+            cardStyle = "bg-red-50 border-2 border-red-400";
+            icon = "cleaning_services";
+            text = "Needs Cleaning";
+            textColor = "text-red-700";
+        }
+
+        // 30 minute par hole laal ring + timer highlight
+        if (isOverstay) {
+            cardStyle += " ring-2 ring-red-500 ring-offset-1";
+            if (!dotClass) dotClass = "bg-red-600";
+        }
+
+        const timeLabel = elapsedMins >= 60
+            ? `${Math.floor(elapsedMins / 60)}h ${elapsedMins % 60}m`
+            : `${elapsedMins}m`;
+
+        const topRightBadge = isOverstay
+            ? `<span class="px-1.5 py-0.2 rounded bg-red-600 text-white text-[9px] font-extrabold animate-pulse">⏰ ${timeLabel}</span>`
+            : (isOccupied && tableOrders.length > 0
+                ? `<span class="text-[9px] font-bold opacity-75">${timeLabel}</span>`
+                : (isDirty ? `<span class="text-[9px] font-extrabold text-red-700">CLEAN</span>` : ''));
+
+        const d = document.createElement('div');
+        d.className = `${cardStyle} rounded-2xl p-2.5 relative flex flex-col items-center justify-between h-24 text-center cursor-pointer shadow-xs transition-all active:scale-95`;
+        d.onclick = () => openTableActionModal(t, isOccupied, isDirty);
+
+        d.innerHTML = `
+            ${dotClass ? `<span class="w-2.5 h-2.5 rounded-full ${dotClass} absolute -top-1 -right-1 animate-ping"></span>` : ''}
+            <div class="flex justify-between items-center w-full text-[10px] font-bold ${textColor}">
+                <span class="${isSplitSubTable ? 'text-primary font-extrabold' : ''}">T${t}</span>
+                ${topRightBadge}
+            </div>
+            <span class="material-symbols-outlined text-xl ${textColor}">${icon}</span>
+            <span class="text-[10px] font-extrabold ${textColor} truncate w-full">${text}</span>
+        `;
+        grid.appendChild(d);
+    });
+}
+
+// Proti 30 second por por table timer update o 30-min overstay check korbe
+if (!window._waiterTableTimerStarted) {
+    window._waiterTableTimerStarted = true;
+    setInterval(() => {
+        if (typeof renderTableGrid === 'function' && sessionStorage.getItem('WAITER_AUTHENTICATED') === 'true') {
+            renderTableGrid();
+        }
+    }, 30000);
+}
         // 4. TABLE ACTION MODAL
         function openTableActionModal(tableNo, isOccupied, isDirty) {
             if (isDirty && !isOccupied) {
