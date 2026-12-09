@@ -942,23 +942,29 @@
             }
         }
 
-        function broadcastToCustomerScreen() {
-            if (!activeBillingTable || !currentOrdersByTable[activeBillingTable]) return;
-            const items = currentOrdersByTable[activeBillingTable] || [];
-            let subtotal = 0;
-            items.forEach(i => subtotal += parseFloat(i.price || 0));
-            const calc = calculateFinalAmounts(subtotal);
+        function broadcastToCustomerScreen(tableNo, items, grandTotal) {
+            try {
+                const activeT = tableNo || window._lastSelectedBillingTable || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
+                if (activeT) {
+                    window._lastSelectedBillingTable = String(activeT);
+                }
 
-            database.ref('posCustomerDisplay').set({
-                active: true,
-                table: activeBillingTable,
-                items: items,
-                grandTotal: calc.grandTotal,
-                paymentMode: selectedPaymentMode,
-                upi: staffBranding.upi,
-                brandName: staffBranding.name,
-                timestamp: Date.now()
-            });
+                const snap = (typeof buildActiveBillSnapshot === 'function') ? buildActiveBillSnapshot() : null;
+                const payload = {
+                    tableNo: activeT,
+                    items: items || snap?.items || [],
+                    subtotal: snap?.subtotal || 0,
+                    gstAmount: snap?.gstAmount || 0,
+                    discountAmount: snap?.discountAmount || 0,
+                    grandTotal: grandTotal != null ? grandTotal : (snap?.grandTotal || 0),
+                    restaurantName: snap?.restaurantName || document.getElementById('billingBrandTitle')?.innerText || '',
+                    updatedAt: Date.now()
+                };
+
+                localStorage.setItem('POS_CUSTOMER_DISPLAY_DATA', JSON.stringify(payload));
+            } catch (e) {
+                console.warn('Customer screen broadcast skipped:', e);
+            }
         }
 
         async function settleBillAndClearTable() {
@@ -1006,25 +1012,58 @@
                 .replace(/"/g, '&quot;');
         }
 
-        // বর্তমানে কোন টেবিল সিলেক্ট করা আছে তা অটোমেটিক খুঁজে বের করবে
-        function getActiveBillTableNo() {
-            if (typeof selectedTable !== 'undefined' && selectedTable) return String(selectedTable);
-            if (typeof currentTable !== 'undefined' && currentTable) return String(currentTable);
-            if (typeof activeTable !== 'undefined' && activeTable) return String(activeTable);
-            if (typeof activeTableNo !== 'undefined' && activeTableNo) return String(activeTableNo);
-            if (typeof currentSelectedTable !== 'undefined' && currentSelectedTable) return String(currentSelectedTable);
+        function resolveOrdersTableKey(rawKey) {
+            if (!rawKey || typeof currentOrdersByTable === 'undefined' || !currentOrdersByTable) return '';
+            const str = String(rawKey).trim();
+            if (currentOrdersByTable[str]) return str;
+            const stripped = str.replace(/^Table\s*/i, '').trim();
+            if (currentOrdersByTable[stripped]) return stripped;
+            return '';
+        }
 
-            const titleEl = document.getElementById('selectedTableTitle')
-                || document.getElementById('activeTableTitle')
-                || document.getElementById('billTableNo');
-            if (titleEl) {
-                const match = titleEl.innerText.match(/(PARCEL-[A-Za-z0-9-]+|[A-Za-z0-9]+)/i);
-                if (match && currentOrdersByTable && currentOrdersByTable[match[1]]) return match[1];
+        function getActiveBillTableNo() {
+            const candidates = [
+                window._lastSelectedBillingTable,
+                typeof activeBillingTable !== 'undefined' ? activeBillingTable : null,
+                typeof selectedBillingTable !== 'undefined' ? selectedBillingTable : null,
+                typeof selectedTable !== 'undefined' ? selectedTable : null,
+                typeof selectedTableNo !== 'undefined' ? selectedTableNo : null,
+                typeof currentTable !== 'undefined' ? currentTable : null,
+                typeof currentTableNo !== 'undefined' ? currentTableNo : null,
+                typeof activeTable !== 'undefined' ? activeTable : null,
+                typeof activeTableNo !== 'undefined' ? activeTableNo : null,
+                typeof currentSelectedTable !== 'undefined' ? currentSelectedTable : null
+            ];
+
+            for (const c of candidates) {
+                const matched = resolveOrdersTableKey(c);
+                if (matched) return matched;
+            }
+
+            // স্ক্রিনের হেডিং ("Table 2 Order" বা "PARCEL-...") থেকে টেবিল নম্বর পড়া
+            const headings = document.querySelectorAll('h1, h2, h3, [id*="Table"], [id*="table"]');
+            for (const el of headings) {
+                const txt = (el.innerText || '').trim();
+                const m = txt.match(/(PARCEL-[A-Za-z0-9-]+)|Table\s+([A-Za-z0-9-]+)/i);
+                const found = m ? (m[1] || m[2]) : '';
+                const matched = resolveOrdersTableKey(found);
+                if (matched) return matched;
             }
 
             const keys = Object.keys(currentOrdersByTable || {});
-            if (keys.length === 1) return keys[0];
-            return '';
+            return keys.length > 0 ? keys[0] : '';
+        }
+
+        // selectBillingTable কল হলেই টেবিল নম্বর সেভ করে নেবে
+        if (typeof selectBillingTable === 'function' && !selectBillingTable._posHooked) {
+            const _origSelectBillingTable = selectBillingTable;
+            selectBillingTable = function(tableNo, ...args) {
+                if (tableNo != null && tableNo !== '') {
+                    window._lastSelectedBillingTable = String(tableNo);
+                }
+                return _origSelectBillingTable.call(this, tableNo, ...args);
+            };
+            selectBillingTable._posHooked = true;
         }
 
         // সিলেক্ট করা টেবিলের আসল আইটেম, GST, ডিসকাউন্ট ও মোট টাকা হিসাব করবে
