@@ -553,30 +553,28 @@
         // পেজ লোড হলেই ১৫ দিনের ভ্যালিডিটি চেক করবে
         function checkBillingAuthOnLoad() {
             const expiry = Number(localStorage.getItem(BILLING_AUTH_EXPIRY_KEY) || 0);
-            const isDeviceVerified = localStorage.getItem(BILLING_DEVICE_VERIFIED_KEY) === 'true';
+            const isSessionUnlocked = sessionStorage.getItem('BILLING_AUTHENTICATED') === 'true';
+            const authScreen = document.getElementById('billingAuthScreen');
+            if (!authScreen) return;
 
             if (expiry > Date.now()) {
-                // ১৫ দিনের মধ্যে আছে — সরাসরি আনলক
-                sessionStorage.setItem('BILLING_AUTHENTICATED', 'true');
-                const authScreen = document.getElementById('billingAuthScreen');
-                if (authScreen) authScreen.style.display = 'none';
+                if (isSessionUnlocked) {
+                    // Reload korle direct khulbe, PIN chaibe na
+                    authScreen.style.display = 'none';
+                } else {
+                    // Screen theke uriye notun kore khulle 6-digit PIN chaibe
+                    authScreen.classList.remove('hidden');
+                    authScreen.style.display = 'flex';
+                    switchToPinView();
+                }
             } else {
-                // ১৫ দিন শেষ বা নতুন ডিভাইস — আবার লগইন চাইবে
+                // 15 din sesh ba prothombar -> Email/Password chaibe
                 sessionStorage.removeItem('BILLING_AUTHENTICATED');
                 localStorage.removeItem(BILLING_AUTH_EXPIRY_KEY);
-
-                const authScreen = document.getElementById('billingAuthScreen');
-                if (authScreen) authScreen.style.display = 'flex';
-
-                // ১৫ দিন পার হয়ে গেলে পাসওয়ার্ড চাইবে, আর আগে ভেরিফায়েড না হলেও পাসওয়ার্ড চাইবে
-                if (expiry > 0 && expiry <= Date.now()) {
-                    localStorage.removeItem(BILLING_DEVICE_VERIFIED_KEY);
-                    switchToEmailView();
-                } else if (isDeviceVerified) {
-                    switchToPinView();
-                } else {
-                    switchToEmailView();
-                }
+                localStorage.removeItem(BILLING_DEVICE_VERIFIED_KEY);
+                authScreen.classList.remove('hidden');
+                authScreen.style.display = 'flex';
+                switchToEmailView();
             }
         }
 

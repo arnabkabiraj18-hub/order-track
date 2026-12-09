@@ -259,10 +259,37 @@ function initKitchenAuthScreen() {
     const authScreen = document.getElementById('kitchenAuthScreen');
     if (!authScreen) return;
 
+    const isDeviceValid = hasValidKitchenDeviceAuth();
+    const isSessionUnlocked = sessionStorage.getItem('KITCHEN_AUTHENTICATED') === 'true';
+
+    if (isDeviceValid && isSessionUnlocked) {
+        // Reload korle PIN chaibe na, direct khule jabe
+        touchKitchenLastActive();
+        const restId = getActiveKitchenRestId();
+        RESTAURANT_ID = restId;
+        localStorage.setItem('restaurantId', restId);
+        sessionStorage.setItem('CV_DEVICE_REST_ID', restId);
+
+        authScreen.style.display = 'none';
+
+        if (typeof socket !== 'undefined' && socket && socket.connected && restId) {
+            socket.emit('join_restaurant', restId);
+        }
+        if (typeof fetchAllKitchenData === 'function') {
+            fetchAllKitchenData();
+        }
+        return;
+    }
+
+    authScreen.classList.remove('hidden');
     authScreen.style.display = 'flex';
-    if (hasValidKitchenDeviceAuth()) {
+
+    if (isDeviceValid) {
+        // App/tab screen theke uriye abar khulle 6-digit PIN chaibe
         switchToPinView();
     } else {
+        // 15 din sesh ba prothombar -> Phone/Email & Password chaibe
+        sessionStorage.removeItem('KITCHEN_AUTHENTICATED');
         switchToEmailView();
     }
 }
@@ -358,6 +385,9 @@ async function verifyKitchenPin() {
             const authScreen = document.getElementById('kitchenAuthScreen');
             if (authScreen) authScreen.style.display = 'none';
             sessionStorage.setItem('KITCHEN_AUTHENTICATED', 'true');
+            if (typeof socket !== 'undefined' && socket && socket.connected && restId) {
+                socket.emit('join_restaurant', restId);
+            }
             if (typeof fetchAllKitchenData === 'function') {
                 fetchAllKitchenData();
             }
