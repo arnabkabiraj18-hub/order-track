@@ -1765,17 +1765,122 @@
         // ============================================================
         // New Parcel (সঠিক Search Dishes + লাইভ Cart + কাস্টমার লিঙ্ক)
         // ============================================================
+       window._parcelMenuList = [];
+        window._takeawayCart = {};
+
+        function escParcelHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        async function loadParcelMenuItems() {
+            const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
+
+            // Aage page-e load thaka menu variable check korbe
+            const existing = [
+                typeof menuItems !== 'undefined' ? menuItems : null,
+                typeof allMenuItems !== 'undefined' ? allMenuItems : null,
+                typeof posMenuItems !== 'undefined' ? posMenuItems : null,
+                typeof menuCache !== 'undefined' ? menuCache : null
+            ].find(arr => Array.isArray(arr) && arr.length > 0);
+
+            if (existing) {
+                window._parcelMenuList = existing;
+                return { list: existing, error: '' };
+            }
+
+            if (!restId) return { list: [], error: 'Restaurant ID pawa jayni' };
+
+            const urls = [
+                `${API_BASE_URL}/api/menu`,
+                `${API_BASE_URL}/api/menu/${restId}`
+            ];
+
+            for (const url of urls) {
+                try {
+                    const res = await fetch(url, { headers: { 'x-restaurant-id': restId } });
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    const list = Array.isArray(data)
+                        ? data
+                        : (data.menu || data.items || data.dishes || data.data || []);
+                    if (Array.isArray(list) && list.length > 0) {
+                        window._parcelMenuList = list;
+                        return { list, error: '' };
+                    }
+                } catch (e) {
+                    console.error('Parcel menu fetch error:', url, e);
+                }
+            }
+
+            return { list: [], error: 'Server theke kono menu item aseni' };
+        }
+
         async function openTakeawayModal() {
             const modal = document.getElementById('takeawayModal');
             if (!modal) return;
+
+            window._takeawayCart = {};
+
+            // Purono HTML ID mismatch sorate modal-er bhetorer UI clean kore build korbe
+            modal.innerHTML = `
+                <div class="bg-white rounded-3xl p-5 max-w-2xl w-full border shadow-2xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-display font-extrabold text-lg text-gray-900">New Parcel</h3>
+                        <button type="button" onclick="closeTakeawayModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-lg">✕</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="space-y-2.5">
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="text" id="takeawayCustName" placeholder="Customer Name" class="w-full px-3 py-2 border rounded-xl text-xs font-medium outline-none">
+                                <input type="tel" id="takeawayCustPhone" placeholder="Phone" class="w-full px-3 py-2 border rounded-xl text-xs font-medium outline-none">
+                            </div>
+                            <input type="search" id="takeawaySearchInput" oninput="filterTakeawayDishes()" placeholder="Search dishes..." class="w-full px-3.5 py-2 border-2 border-gray-300 focus:border-amber-600 rounded-xl text-xs font-medium outline-none">
+                            <div id="takeawayDishList" class="h-64 overflow-y-auto space-y-2 pr-1 border rounded-2xl p-2 bg-gray-50">
+                                <p class="text-center text-xs text-gray-400 py-10">Menu load hocche...</p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col justify-between border rounded-2xl p-3.5 bg-gray-50">
+                            <div>
+                                <div class="flex items-center justify-between mb-2 pb-2 border-b">
+                                    <h4 class="font-bold text-sm text-gray-800">Cart</h4>
+                                    <span id="takeawayCartCount" class="text-[11px] font-bold text-gray-500">0 Items</span>
+                                </div>
+                                <div id="takeawayCartList" class="h-52 overflow-y-auto space-y-2 pr-1">
+                                    <p class="text-center text-xs text-gray-400 py-10">Cart khali ache</p>
+                                </div>
+                            </div>
+                            <div class="pt-3 border-t mt-2 space-y-2.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-gray-600">Total</span>
+                                    <span id="takeawayCartTotal" class="text-base font-extrabold text-amber-700">₹0.00</span>
+                                </div>
+                                <button type="button" onclick="submitTakeawayOrder()" class="w-full py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs shadow-sm">
+                                    Send to Kitchen & Create Bill
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
             modal.classList.remove('hidden');
             modal.classList.add('flex');
 
-            window._takeawayCart = {};
-            const searchEl = document.getElementById('takeawaySearchInput');
-            if (searchEl) searchEl.value = '';
+            const { list, error } = await loadParcelMenuItems();
+            if (list.length === 0) {
+                const dishBox = document.getElementById('takeawayDishList');
+                if (dishBox) {
+                    dishBox.innerHTML = `<p class="text-center text-xs text-red-500 font-semibold py-10">${escParcelHtml(error)}</p>`;
+                }
+                return;
+            }
 
-            await getPosMenuList();
             renderTakeawayDishes('');
             renderTakeawayCart();
         }
@@ -1790,54 +1895,50 @@
             if (!container) return;
 
             const q = String(query || '').trim().toLowerCase();
-            const menu = window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []);
-            const list = menu.filter(m => {
-                const name = String(m.name || m.item_name || '').toLowerCase();
+            const matched = [];
+            window._parcelMenuList.forEach((m, idx) => {
+                const name = String(m.name || m.item_name || m.title || '').trim();
                 const cat = String(m.category || '').toLowerCase();
-                return !q || name.includes(q) || cat.includes(q);
+                if (!name) return;
+                if (!q || name.toLowerCase().includes(q) || cat.includes(q)) {
+                    matched.push({ idx, name, price: parseFloat(m.price || 0) || 0 });
+                }
             });
 
-            if (list.length === 0) {
-                container.innerHTML = `<div class="text-center py-8 text-xs text-gray-400 font-semibold">কোনো ডিশ পাওয়া যায়নি।</div>`;
+            if (matched.length === 0) {
+                container.innerHTML = `<p class="text-center text-xs text-gray-400 py-8 font-semibold">Kono dish pawa jayni</p>`;
                 return;
             }
 
-            container.innerHTML = list.map(m => {
-                const id = String(m.id ?? m.name ?? m.item_name);
-                const name = m.name || m.item_name || 'Item';
-                const price = parseFloat(m.price || 0);
-                const qty = window._takeawayCart[id]?.qty || 0;
-
+            container.innerHTML = matched.map(item => {
+                const qty = window._takeawayCart[item.idx]?.qty || 0;
                 return `
                     <div class="flex items-center justify-between p-2.5 rounded-xl border bg-white gap-2">
                         <div class="min-w-0">
-                            <div class="text-xs font-bold text-gray-900 truncate">${safeEscHtml(name)}</div>
-                            <div class="text-[11px] font-semibold text-emerald-700">₹${price.toFixed(0)}</div>
+                            <div class="text-xs font-bold text-gray-900 truncate">${escParcelHtml(item.name)}</div>
+                            <div class="text-[11px] font-semibold text-emerald-700">₹${item.price.toFixed(0)}</div>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" onclick="changeTakeawayQty('${safeEscHtml(id)}', -1)" class="w-7 h-7 rounded-lg bg-gray-100 hover:bg-gray-200 font-bold text-sm">-</button>
+                            <button type="button" onclick="changeTakeawayQty(${item.idx}, -1)" class="w-7 h-7 rounded-lg bg-gray-100 hover:bg-gray-200 font-bold text-sm">-</button>
                             <span class="w-5 text-center text-xs font-extrabold">${qty}</span>
-                            <button type="button" onclick="changeTakeawayQty('${safeEscHtml(id)}', 1)" class="w-7 h-7 rounded-lg bg-gray-900 text-white hover:bg-gray-700 font-bold text-sm">+</button>
+                            <button type="button" onclick="changeTakeawayQty(${item.idx}, 1)" class="w-7 h-7 rounded-lg bg-gray-900 text-white hover:bg-gray-700 font-bold text-sm">+</button>
                         </div>
                     </div>
                 `;
             }).join('');
         }
 
-        function changeTakeawayQty(itemId, delta) {
-            const menu = window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []);
-            const found = menu.find(m => String(m.id ?? m.name ?? m.item_name) === String(itemId));
-            if (!found) return;
+        function changeTakeawayQty(menuIdx, delta) {
+            const m = window._parcelMenuList[menuIdx];
+            if (!m) return;
 
-            const cur = window._takeawayCart[itemId] || {
-                id: itemId,
-                name: found.name || found.item_name,
-                price: parseFloat(found.price || 0),
-                qty: 0
-            };
+            const name = m.name || m.item_name || m.title || 'Item';
+            const price = parseFloat(m.price || 0) || 0;
+            const cur = window._takeawayCart[menuIdx] || { idx: menuIdx, name, price, qty: 0 };
+
             cur.qty += delta;
-            if (cur.qty <= 0) delete window._takeawayCart[itemId];
-            else window._takeawayCart[itemId] = cur;
+            if (cur.qty <= 0) delete window._takeawayCart[menuIdx];
+            else window._takeawayCart[menuIdx] = cur;
 
             renderTakeawayDishes(document.getElementById('takeawaySearchInput')?.value || '');
             renderTakeawayCart();
@@ -1857,19 +1958,19 @@
             if (!cartBox) return;
 
             if (items.length === 0) {
-                cartBox.innerHTML = `<p class="text-center text-xs text-gray-400 py-10">কার্ট খালি আছে</p>`;
+                cartBox.innerHTML = `<p class="text-center text-xs text-gray-400 py-10">Cart khali ache</p>`;
                 return;
             }
 
             cartBox.innerHTML = items.map(it => `
                 <div class="flex items-center justify-between p-2 rounded-xl bg-white border text-xs">
                     <div class="min-w-0 pr-2">
-                        <div class="font-bold text-gray-900 truncate">${safeEscHtml(it.name)}</div>
+                        <div class="font-bold text-gray-900 truncate">${escParcelHtml(it.name)}</div>
                         <div class="text-[10px] text-gray-500">${it.qty} × ₹${it.price.toFixed(0)}</div>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <span class="font-extrabold text-gray-900">₹${(it.qty * it.price).toFixed(0)}</span>
-                        <button type="button" onclick="changeTakeawayQty('${safeEscHtml(it.id)}', -1)" class="w-6 h-6 rounded bg-red-50 text-red-600 font-bold">-</button>
+                        <button type="button" onclick="changeTakeawayQty(${it.idx}, -1)" class="w-6 h-6 rounded bg-red-50 text-red-600 font-bold">-</button>
                     </div>
                 </div>
             `).join('');
@@ -1878,7 +1979,7 @@
         async function submitTakeawayOrder() {
             const items = Object.values(window._takeawayCart || {});
             if (items.length === 0) {
-                alert("দয়া করে অন্তত একটি আইটেম কার্টে যোগ করুন।");
+                alert("Age antoto ekta dish cart-e add korun.");
                 return;
             }
 
@@ -1887,8 +1988,7 @@
 
             const custName = document.getElementById('takeawayCustName')?.value.trim() || '';
             const custPhone = document.getElementById('takeawayCustPhone')?.value.trim() || '';
-            const tag = String(Date.now()).slice(-3);
-            const parcelTableNo = `PARCEL-${tag}`;
+            const parcelTableNo = `PARCEL-${String(Date.now()).slice(-3)}`;
 
             try {
                 for (const it of items) {
@@ -1909,25 +2009,22 @@
                             items: [{ item_name: it.name, name: it.name, qty: it.qty, price: it.price }]
                         })
                     });
-                    if (!res.ok) throw new Error('Order failed');
+                    if (!res.ok) throw new Error('Order submit failed');
                 }
 
-                // পার্সেলের কাস্টমার নাম ও ফোন সরাসরি এই পার্সেল বিলের সাথে জুড়ে দেওয়া হলো
+                window._tableCustomers = window._tableCustomers || {};
                 if (custName || custPhone) {
                     window._tableCustomers[parcelTableNo] = { name: custName, phone: custPhone };
                 }
 
                 window._takeawayCart = {};
-                if (document.getElementById('takeawayCustName')) document.getElementById('takeawayCustName').value = '';
-                if (document.getElementById('takeawayCustPhone')) document.getElementById('takeawayCustPhone').value = '';
-
                 closeTakeawayModal();
                 activeBillingTable = parcelTableNo;
                 await fetchLiveOrders();
-                alert(`✅ পার্সেল অর্ডার (${parcelTableNo}) কিচেনে পাঠানো হয়েছে!`);
+                alert(`✅ Parcel order (${parcelTableNo}) kitchen-e pathano hoyeche!`);
             } catch (e) {
                 console.error('submitTakeawayOrder error:', e);
-                alert(`❌ পার্সেল অর্ডার সেভ হয়নি: ${e.message}`);
+                alert(`❌ Parcel order save hoyni: ${e.message}`);
             }
         }
 
