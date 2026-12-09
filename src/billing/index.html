@@ -367,8 +367,18 @@
     
     <div id="eodReportModal" class="fixed inset-0 bg-black/65 z-50 hidden justify-center items-center p-4 backdrop-blur-sm"><div class="bg-white rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-4 max-h-[88vh] flex flex-col"><div class="flex justify-between items-center border-b pb-2"><h3 class="font-bold text-base">End-of-Day Report</h3><button type="button" onclick="closeEodReportModal()"><span class="material-symbols-outlined text-sm">close</span></button></div><div id="eodReportContent" class="space-y-3.5 overflow-y-auto flex-1 text-xs"></div><button type="button" onclick="window.print()" class="w-full py-2.5 bg-primary text-white rounded-xl font-bold text-xs">Print Day Report</button></div></div>
     
-    <div id="customerModal" class="fixed inset-0 bg-black/60 z-50 hidden justify-center items-center p-4 backdrop-blur-sm"><div class="bg-surface-container-lowest rounded-3xl p-6 max-w-sm w-full border shadow-2xl space-y-4"><input type="text" id="custNameInput" placeholder="Customer Name" class="w-full px-3.5 py-2 border rounded-xl"><input type="text" id="custPhoneInput" placeholder="Phone No" class="w-full px-3.5 py-2 border rounded-xl"><button type="button" onclick="closeCustomerModal()" class="w-full py-2 bg-primary text-white font-bold rounded-xl text-xs">Save</button></div></div>
-    
+<div id="customerModal" class="fixed inset-0 bg-black/60 z-50 hidden justify-center items-center p-4 backdrop-blur-sm">
+    <div class="bg-surface-container-lowest rounded-3xl p-6 max-w-sm w-full border shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-base text-on-surface">Customer Details</h3>
+            <button type="button" onclick="closeCustomerModal()" class="text-on-surface-variant hover:text-on-surface font-bold text-lg">✕</button>
+        </div>
+        <input type="text" id="custNameInput" placeholder="Customer Name" class="w-full px-3.5 py-2.5 border rounded-xl text-sm outline-none">
+        <input type="tel" id="custPhoneInput" placeholder="Phone No (10 digits)" class="w-full px-3.5 py-2.5 border rounded-xl text-sm outline-none">
+        <button type="button" onclick="saveCustomerDetails()" class="w-full py-2.5 bg-primary text-white font-bold rounded-xl text-xs hover:opacity-90">Save Customer</button>
+    </div>
+</div>
+
     <div id="liveQrModal" class="fixed inset-0 bg-black/75 z-50 hidden justify-center items-center p-4 backdrop-blur-md">
         <div class="bg-white rounded-3xl p-6 max-w-sm w-full border shadow-2xl text-center space-y-4">
             <div class="flex justify-between items-center border-b pb-2"><span class="text-xs font-bold text-gray-500 uppercase">Scan & Pay Online</span><button type="button" onclick="closeLiveQrModal()" class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center"><span class="material-symbols-outlined text-sm">close</span></button></div>
@@ -802,47 +812,466 @@
             }
         }
 
+        window._tableCustomers = window._tableCustomers || {};
+
+        // বামদিকের কোন কার্ডটা লাল হাইলাইট থাকবে তা সাথে সাথে বদলাবে
+        function highlightActiveTableCard(tableNo) {
+            const target = String(tableNo || '');
+            document.querySelectorAll('[data-table-card]').forEach(card => {
+                const isSel = card.dataset.tableCard === target;
+                card.className = `p-3.5 rounded-2xl border cursor-pointer flex justify-between items-center transition-all ${
+                    isSel
+                        ? 'bg-primary/10 border-primary shadow-sm'
+                        : 'bg-surface-container-low border-surface-container-highest hover:bg-surface-container'
+                }`;
+                const title = card.querySelector('h4');
+                if (title) {
+                    title.className = `font-display font-bold text-xs ${isSel ? 'text-primary' : 'text-on-surface'}`;
+                }
+            });
+        }
+
+        // ১. বামদিকের রানিং টেবিল ও পার্সেল কার্ড রেন্ডার
         function renderBillingTableCards() {
             const c = document.getElementById('activeTablesListContainer');
+            if (!c) return;
             c.innerHTML = "";
-            const ordersList = Object.keys(currentOrdersByTable);
+            const ordersList = Object.keys(currentOrdersByTable || {});
 
-            if(ordersList.length === 0) {
+            if (ordersList.length === 0) {
                 c.innerHTML = "<p class='text-center text-on-surface-variant py-8 text-xs font-medium'>কোনো রানিং টেবিল বা পার্সেল নেই।</p>";
-                clearSelectedTableUI();
+                if (typeof clearSelectedTableUI === 'function') clearSelectedTableUI();
                 return;
             }
 
-            ordersList.forEach(t => {
-                const items = currentOrdersByTable[t];
-                let tot = 0;
-                items.forEach(i => tot += parseFloat(i.price || 0));
+            if (!activeBillingTable || !currentOrdersByTable[activeBillingTable]) {
+                activeBillingTable = ordersList[0];
+            }
 
-                const isSelected = activeBillingTable == t;
-                const isParcel = t.startsWith("PARCEL-");
+            ordersList.forEach(t => {
+                const items = currentOrdersByTable[t] || [];
+                let tot = 0;
+                items.forEach(i => {
+                    const qty = Number(i.qty ?? i.quantity ?? 1) || 1;
+                    tot += parseFloat(i.price || 0) * qty;
+                });
+
+                const isSelected = String(activeBillingTable) === String(t);
+                const isParcel = String(t).toUpperCase().startsWith("PARCEL-");
+                const cust = window._tableCustomers[t];
 
                 const card = document.createElement('div');
-                card.className = `p-3.5 rounded-2xl border cursor-pointer flex justify-between items-center transition-all ${isSelected ? 'bg-primary/10 border-primary shadow-sm' : 'bg-surface-container-low border-surface-container-highest hover:bg-surface-container'}`;
-                card.onclick = () => selectBillingTable(t);
-               
+                card.dataset.tableCard = String(t);
+                card.className = `p-3.5 rounded-2xl border cursor-pointer flex justify-between items-center transition-all ${
+                    isSelected
+                        ? 'bg-primary/10 border-primary shadow-sm'
+                        : 'bg-surface-container-low border-surface-container-highest hover:bg-surface-container'
+                }`;
+                card.onclick = () => {
+                    activeBillingTable = t;
+                    window._lastSelectedBillingTable = String(t);
+                    selectBillingTable(t);
+                    highlightActiveTableCard(t);
+                    syncCustomerButtonBadge(t);
+                };
+
                 card.innerHTML = `
                     <div>
                         <div class="flex items-center gap-1.5 flex-wrap">
-                            <h4 class="font-display font-bold text-xs ${isSelected ? 'text-primary' : 'text-on-surface'}">${isParcel ? t : `Table ${t}`}</h4>
+                            <h4 class="font-display font-bold text-xs ${isSelected ? 'text-primary' : 'text-on-surface'}">${isParcel ? safeEscHtml(t) : `Table ${safeEscHtml(t)}`}</h4>
                             <span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase ${isParcel ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}">${isParcel ? 'Takeaway' : 'Dine-In'}</span>
                         </div>
-                        <p class="text-[11px] text-on-surface-variant font-medium mt-0.5">${items.length} Items • ₹${tot}</p>
+                        <p class="text-[11px] text-on-surface-variant font-medium mt-0.5">${items.length} Items • ₹${tot.toFixed(0)}${cust?.name ? ` • ${safeEscHtml(cust.name)}` : ''}</p>
                     </div>
                     <span class="w-6 h-6 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant"><span class="material-symbols-outlined text-sm">chevron_right</span></span>
                 `;
                 c.appendChild(card);
             });
 
-            if(activeBillingTable && currentOrdersByTable[activeBillingTable]) {
+            if (activeBillingTable && currentOrdersByTable[activeBillingTable]) {
+                window._lastSelectedBillingTable = String(activeBillingTable);
                 selectBillingTable(activeBillingTable);
-            } else if(ordersList.length > 0) {
-                selectBillingTable(ordersList[0]);
+                highlightActiveTableCard(activeBillingTable);
+                syncCustomerButtonBadge(activeBillingTable);
             }
+            ensureQuickAddButtonOnBillPanel();
+        }
+
+        // ২. আসল Bill Settle (সার্ভারের /api/billing/checkout কল করে টেবিল Free ও রেভিনিউ সেভ করবে)
+        async function settleBillAndClearTable() {
+            const tableNo = activeBillingTable || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
+            if (!tableNo || !currentOrdersByTable[tableNo] || currentOrdersByTable[tableNo].length === 0) {
+                alert("দয়া করে আগে একটি অ্যাক্টিভ টেবিল বা পার্সেল সিলেক্ট করুন।");
+                return;
+            }
+
+            const snap = buildActiveBillSnapshot();
+            if (!snap) return;
+
+            const finalAmount = snap.grandTotal;
+            const payMode = snap.paymentMode || 'Cash';
+
+            if (!confirm(`"${tableNo}"-এর ₹${finalAmount.toFixed(2)} (${payMode}) বিল সেটেল ও টেবিল ফ্রি করবেন?`)) {
+                return;
+            }
+
+            const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/billing/checkout`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-restaurant-id': restId
+                    },
+                    body: JSON.stringify({
+                        tableNo: tableNo,
+                        amount: finalAmount,
+                        paymentMethod: payMode
+                    })
+                });
+
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.error || 'Checkout API failed');
+                }
+
+                delete window._tableCustomers[tableNo];
+                activeBillingTable = null;
+                window._lastSelectedBillingTable = '';
+
+                if (typeof clearSelectedTableUI === 'function') clearSelectedTableUI();
+                await fetchLiveOrders();
+                await fetchSalesHistory();
+
+                if (confirm(`✅ ${tableNo}-এর ₹${finalAmount.toFixed(2)} বিল সেটেল হয়েছে! এখন কি রিসিট প্রিন্ট করবেন?`)) {
+                    printModernReceipt({
+                        ...snap,
+                        invoiceNo: data.invoiceId || snap.invoiceNo
+                    });
+                }
+            } catch (e) {
+                console.error('settleBillAndClearTable error:', e);
+                alert(`❌ বিল সেটেল হয়নি: ${e.message}`);
+            }
+        }
+
+        // ৩. Customer Name ও Phone সেভ এবং ডানদিকে দেখানো
+        function syncCustomerButtonBadge(tableNo) {
+            const btn = document.querySelector('button[onclick*="openCustomerModal"]');
+            if (!btn) return;
+            const cust = window._tableCustomers[String(tableNo || '')];
+            if (cust && (cust.name || cust.phone)) {
+                btn.innerText = `👤 ${cust.name || cust.phone}`;
+            } else {
+                btn.innerText = '+ Customer';
+            }
+        }
+
+        function openCustomerModal() {
+            const tableNo = activeBillingTable || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
+            const cust = window._tableCustomers[String(tableNo || '')] || { name: '', phone: '' };
+
+            const nameEl = document.getElementById('custNameInput');
+            const phoneEl = document.getElementById('custPhoneInput');
+            if (nameEl) nameEl.value = cust.name || '';
+            if (phoneEl) phoneEl.value = cust.phone || '';
+
+            const modal = document.getElementById('customerModal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        }
+
+        function saveCustomerDetails() {
+            const tableNo = activeBillingTable || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
+            const name = document.getElementById('custNameInput')?.value.trim() || '';
+            const phone = document.getElementById('custPhoneInput')?.value.trim() || '';
+
+            if (tableNo) {
+                window._tableCustomers[String(tableNo)] = { name, phone };
+                syncCustomerButtonBadge(tableNo);
+                renderBillingTableCards();
+            }
+            closeCustomerModal();
+        }
+
+        // ৪. Bill Snapshot (Customer Name, Phone, Screen Total সব ঠিকঠাক নেবে)
+        function buildActiveBillSnapshot() {
+            const tableNo = activeBillingTable || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
+            if (!tableNo || !currentOrdersByTable || !currentOrdersByTable[tableNo] || currentOrdersByTable[tableNo].length === 0) {
+                return null;
+            }
+
+            const rawList = currentOrdersByTable[tableNo];
+            const groupedMap = {};
+            let subtotal = 0;
+
+            rawList.forEach(o => {
+                const name = String(o.item_name || o.item || o.name || 'Item').trim();
+                const qty = Number(o.qty ?? o.quantity ?? 1) || 1;
+                const unitPrice = parseFloat(o.price ?? o.unit_price ?? 0) || 0;
+                const note = String(o.note || o.instructions || o.variant || '').trim();
+                const key = `${name}__${unitPrice}__${note}`;
+
+                if (!groupedMap[key]) {
+                    groupedMap[key] = { name, qty: 0, price: unitPrice, note, total: 0 };
+                }
+                groupedMap[key].qty += qty;
+                groupedMap[key].total += (unitPrice * qty);
+                subtotal += (unitPrice * qty);
+            });
+
+            const items = Object.values(groupedMap);
+
+            // আপনার পেজের calculateFinalAmounts থাকলে সেখান থেকে exact GST/Discount/GrandTotal নেবে
+            let gstPercent = 0, gstAmount = 0, servicePercent = 0, serviceAmount = 0, discountAmount = 0, grandTotal = subtotal;
+            if (typeof calculateFinalAmounts === 'function') {
+                const calc = calculateFinalAmounts(subtotal) || {};
+                gstAmount = parseFloat(calc.gstAmount ?? calc.gst ?? 0) || 0;
+                gstPercent = parseFloat(calc.gstPercent ?? (subtotal > 0 && gstAmount > 0 ? (gstAmount * 100 / subtotal) : 0)) || 0;
+                serviceAmount = parseFloat(calc.serviceCharge ?? calc.serviceAmount ?? 0) || 0;
+                discountAmount = parseFloat(calc.discountAmount ?? calc.discount ?? 0) || 0;
+                grandTotal = parseFloat(calc.grandTotal ?? (subtotal + gstAmount + serviceAmount - discountAmount)) || 0;
+            } else {
+                const cfg = typeof getSavedPosCharges === 'function' ? getSavedPosCharges() : { gstPercent: 0, servicePercent: 0 };
+                gstPercent = cfg.gstPercent || 0;
+                servicePercent = cfg.servicePercent || 0;
+                gstAmount = (subtotal * gstPercent) / 100;
+                serviceAmount = (subtotal * servicePercent) / 100;
+                grandTotal = Math.max(0, subtotal + gstAmount + serviceAmount - discountAmount);
+            }
+
+            const brand = (typeof staffBranding !== 'undefined' && staffBranding) ? staffBranding : {};
+            const titleFallback = document.getElementById('billingBrandTitle')?.innerText?.trim();
+            const cust = window._tableCustomers[String(tableNo)] || {};
+
+            return {
+                restaurantName: brand.name || brand.restaurant_name || titleFallback || 'My Restaurant',
+                address: brand.address || '',
+                phone: brand.phone || brand.contact || '',
+                gstin: brand.gstin || brand.gst_no || '',
+                upiId: brand.upi_id || brand.upiId || '',
+                invoiceNo: 'INV-' + String(Date.now()).slice(-6),
+                tableNo: String(tableNo),
+                customerName: cust.name || '',
+                customerPhone: cust.phone || '',
+                paymentMode: (typeof selectedPaymentMode !== 'undefined' && selectedPaymentMode) ? selectedPaymentMode : 'Cash',
+                items,
+                subtotal,
+                gstPercent: Math.round(gstPercent * 10) / 10,
+                gstAmount,
+                servicePercent,
+                serviceAmount,
+                discountAmount,
+                grandTotal,
+                dateObj: new Date()
+            };
+        }
+
+        // ৫. আধুনিক রিসিট প্রিন্ট (রেস্টুরেন্ট ওয়াটারমার্ক + কাস্টমারের নাম/নম্বর সহ)
+        function printModernReceipt(billData = {}) {
+            const brand = (typeof staffBranding !== 'undefined' && staffBranding) ? staffBranding : {};
+            const restName = billData.restaurantName || brand.name || brand.restaurant_name || 'My Restaurant';
+            const restAddress = billData.address || brand.address || '';
+            const restPhone = billData.phone || brand.phone || brand.contact || '';
+            const restGstin = billData.gstin || brand.gstin || brand.gst_no || '';
+            const upiId = billData.upiId || brand.upi_id || brand.upiId || '';
+
+            const invoiceNo = billData.invoiceNo || ('INV-' + String(Date.now()).slice(-6));
+            const tableLabel = billData.tableNo
+                ? (String(billData.tableNo).toUpperCase().startsWith('PARCEL') ? billData.tableNo : `Table: ${billData.tableNo}`)
+                : 'Counter / Parcel';
+            const paymentMode = billData.paymentMode || 'Cash';
+            const custName = billData.customerName || '';
+            const custPhone = billData.customerPhone || '';
+
+            const now = billData.dateObj ? new Date(billData.dateObj) : new Date();
+            const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+            const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+            const items = Array.isArray(billData.items) ? billData.items : [];
+            let calcSubtotal = 0;
+
+            const itemsHtml = items.map(it => {
+                const qty = Number(it.qty ?? it.quantity ?? 1) || 1;
+                const name = it.name || it.item_name || it.item || 'Item';
+                const note = it.note || it.variant || '';
+                const unitPrice = parseFloat(it.price ?? it.unit_price ?? 0) || 0;
+                const lineTotal = it.total != null ? parseFloat(it.total) : (unitPrice * qty);
+                calcSubtotal += lineTotal;
+
+                return `
+                    <tr>
+                        <td class="col-qty">${qty}</td>
+                        <td class="col-item">
+                            <div class="item-name">${safeEscHtml(name)}</div>
+                            ${note ? `<div class="item-note">- ${safeEscHtml(note)}</div>` : ''}
+                        </td>
+                        <td class="col-price">₹${lineTotal.toFixed(2)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const subtotal = billData.subtotal != null ? parseFloat(billData.subtotal) : calcSubtotal;
+            const gstPercent = parseFloat(billData.gstPercent ?? 0);
+            const gstAmount = billData.gstAmount != null ? parseFloat(billData.gstAmount) : 0;
+            const servicePercent = parseFloat(billData.servicePercent ?? 0);
+            const serviceAmount = billData.serviceAmount != null ? parseFloat(billData.serviceAmount) : 0;
+            const discountAmount = parseFloat(billData.discountAmount ?? 0);
+            const grandTotal = billData.grandTotal != null
+                ? parseFloat(billData.grandTotal)
+                : Math.max(0, subtotal + gstAmount + serviceAmount - discountAmount);
+
+            let qrImgHtml = '';
+            if (upiId && grandTotal > 0) {
+                const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(restName)}&am=${grandTotal.toFixed(2)}&cu=INR`;
+                const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(upiUri)}`;
+                qrImgHtml = `<img class="qr-img" src="${qrUrl}" alt="UPI QR" />`;
+            }
+
+            const receiptHtml = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Receipt - ${safeEscHtml(restName)}</title>
+<style>
+    @page { margin: 6mm; size: auto; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; padding: 0; background: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1f2937; display: flex; justify-content: center; }
+    .receipt-sheet { position: relative; width: 100%; max-width: 340px; padding: 20px 18px 22px; background: #fff; overflow: hidden; }
+    .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-32deg); font-family: Georgia, "Times New Roman", serif; font-size: 30px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: rgba(158, 28, 52, 0.08); white-space: nowrap; pointer-events: none; z-index: 0; }
+    .receipt-content { position: relative; z-index: 1; }
+    .header { text-align: center; margin-bottom: 14px; }
+    .rest-name { font-family: Georgia, "Times New Roman", serif; font-size: 24px; font-weight: 700; color: #9e1c34; margin: 0 0 6px; line-height: 1.2; }
+    .rest-sub { font-size: 11px; color: #555; line-height: 1.5; margin: 0; }
+    .divider { border: 0; border-top: 1px dashed #cbd5e1; margin: 12px 0; }
+    .meta-row { display: flex; justify-content: space-between; font-size: 11px; color: #374151; line-height: 1.65; gap: 8px; }
+    .meta-right { text-align: right; white-space: nowrap; }
+    .meta-label { font-weight: 700; color: #111827; }
+    table.items-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.items-table thead th { font-size: 10px; font-weight: 700; color: #6b7280; text-transform: uppercase; padding: 4px 0 8px; border-bottom: 1px solid #e5e7eb; }
+    table.items-table tbody td { padding: 8px 0; vertical-align: top; border-bottom: 1px solid #f3f4f6; }
+    table.items-table tbody tr:last-child td { border-bottom: none; }
+    .col-qty { width: 30px; text-align: left; font-weight: 600; }
+    .col-item { text-align: left; padding-right: 8px; }
+    .item-name { font-weight: 600; color: #111827; }
+    .item-note { font-size: 10.5px; color: #6b7280; margin-top: 2px; }
+    .col-price { width: 78px; text-align: right; font-weight: 600; white-space: nowrap; }
+    .summary-row { display: flex; justify-content: space-between; font-size: 12px; color: #374151; margin-bottom: 6px; }
+    .summary-row.total-row { margin-top: 12px; font-family: Georgia, "Times New Roman", serif; font-size: 19px; font-weight: 700; color: #9e1c34; }
+    .footer { text-align: center; margin-top: 14px; }
+    .thanks { font-size: 13px; font-weight: 700; color: #111827; margin: 0 0 10px; }
+    .qr-img { width: 105px; height: 105px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 4px; background: #fff; margin: 0 auto 8px; display: block; }
+    .footer-sub { font-size: 9.5px; font-weight: 700; letter-spacing: 0.6px; color: #4b5563; text-transform: uppercase; margin: 4px 0 2px; }
+    .footer-note { font-size: 10.5px; color: #6b7280; margin: 0; }
+</style>
+</head>
+<body>
+    <div class="receipt-sheet">
+        <div class="watermark">${safeEscHtml(restName)}</div>
+        <div class="receipt-content">
+            <div class="header">
+                <h1 class="rest-name">${safeEscHtml(restName)}</h1>
+                ${restAddress ? `<p class="rest-sub">${safeEscHtml(restAddress)}</p>` : ''}
+                ${restPhone ? `<p class="rest-sub">Tel: ${safeEscHtml(restPhone)}</p>` : ''}
+                ${restGstin ? `<p class="rest-sub">GSTIN: ${safeEscHtml(restGstin)}</p>` : ''}
+            </div>
+            <hr class="divider" />
+            <div class="meta-row">
+                <div>
+                    <div><span class="meta-label">Receipt #:</span> ${safeEscHtml(invoiceNo)}</div>
+                    <div><span class="meta-label">${safeEscHtml(tableLabel)}</span></div>
+                    ${custName ? `<div><span class="meta-label">Guest:</span> ${safeEscHtml(custName)}</div>` : ''}
+                    ${custPhone ? `<div><span class="meta-label">Phone:</span> ${safeEscHtml(custPhone)}</div>` : ''}
+                    <div><span class="meta-label">Payment:</span> ${safeEscHtml(paymentMode)}</div>
+                </div>
+                <div class="meta-right">
+                    <div>${safeEscHtml(dateStr)}</div>
+                    <div>${safeEscHtml(timeStr)}</div>
+                </div>
+            </div>
+            <hr class="divider" />
+            <table class="items-table">
+                <thead><tr><th class="col-qty">QTY</th><th class="col-item">ITEM</th><th class="col-price">PRICE</th></tr></thead>
+                <tbody>${itemsHtml || `<tr><td colspan="3" style="text-align:center;color:#9ca3af;padding:12px 0;">Bill Summary Receipt</td></tr>`}</tbody>
+            </table>
+            <hr class="divider" />
+            <div class="summary-row"><span>Subtotal</span><span>₹${subtotal.toFixed(2)}</span></div>
+            ${gstAmount > 0 ? `<div class="summary-row"><span>Tax (GST ${gstPercent}%)</span><span>₹${gstAmount.toFixed(2)}</span></div>` : ''}
+            ${serviceAmount > 0 ? `<div class="summary-row"><span>Service Charge</span><span>₹${serviceAmount.toFixed(2)}</span></div>` : ''}
+            ${discountAmount > 0 ? `<div class="summary-row"><span>Discount</span><span>-₹${discountAmount.toFixed(2)}</span></div>` : ''}
+            <div class="summary-row total-row"><span>Total</span><span>₹${grandTotal.toFixed(2)}</span></div>
+            <hr class="divider" />
+            <div class="footer">
+                <p class="thanks">Thank you for dining with us!</p>
+                ${qrImgHtml}
+                <p class="footer-sub">${upiId ? 'SCAN TO PAY VIA UPI / DIGITAL WALLET' : 'PLEASE VISIT AGAIN'}</p>
+                <p class="footer-note">or leave us feedback</p>
+            </div>
+        </div>
+    </div>
+</body>
+</html>`;
+
+            const oldFrame = document.getElementById('modernReceiptPrintFrame');
+            if (oldFrame) oldFrame.remove();
+
+            const iframe = document.createElement('iframe');
+            iframe.id = 'modernReceiptPrintFrame';
+            iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            document.body.appendChild(iframe);
+
+            const doc = iframe.contentWindow.document;
+            doc.open();
+            doc.write(receiptHtml);
+            doc.close();
+
+            const triggerPrint = () => {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+                setTimeout(() => iframe.remove(), 2500);
+            };
+
+            const qrImg = doc.querySelector('.qr-img');
+            if (qrImg) {
+                let printed = false;
+                const safePrint = () => { if (!printed) { printed = true; triggerPrint(); } };
+                qrImg.onload = safePrint;
+                qrImg.onerror = safePrint;
+                setTimeout(safePrint, 1200);
+            } else {
+                setTimeout(triggerPrint, 250);
+            }
+        }
+
+        // ৬. WhatsApp বিল (কাস্টমারের নাম ও সেভ করা ফোন নম্বরে সরাসরি খুলবে)
+        function sendWhatsappBill() {
+            const snap = buildActiveBillSnapshot();
+            if (!snap) {
+                alert("WhatsApp-এ বিল পাঠাতে আগে একটি অ্যাক্টিভ টেবিল সিলেক্ট করুন।");
+                return;
+            }
+
+            const lines = [
+                `🧾 *${snap.restaurantName}*`,
+                `Receipt: ${snap.invoiceNo} | ${snap.tableNo.startsWith('PARCEL') ? snap.tableNo : 'Table ' + snap.tableNo}`
+            ];
+            if (snap.customerName) lines.push(`Customer: ${snap.customerName}`);
+            lines.push(`Date: ${new Date().toLocaleDateString('en-IN')}`);
+            lines.push(`------------------------`);
+            snap.items.forEach(it => lines.push(`${it.qty}x ${it.name} — ₹${it.total.toFixed(2)}`));
+            lines.push(`------------------------`);
+            lines.push(`Subtotal: ₹${snap.subtotal.toFixed(2)}`);
+            if (snap.gstAmount > 0) lines.push(`GST (${snap.gstPercent}%): ₹${snap.gstAmount.toFixed(2)}`);
+            if (snap.discountAmount > 0) lines.push(`Discount: -₹${snap.discountAmount.toFixed(2)}`);
+            lines.push(`*Total Payable: ₹${snap.grandTotal.toFixed(2)}*`);
+            lines.push(``);
+            lines.push(`Thank you for dining with us! 🙏`);
+
+            const rawPhone = String(snap.customerPhone || document.getElementById('custPhoneInput')?.value || '').replace(/\D/g, '');
+            const targetPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+            window.open(`https://wa.me/${targetPhone}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
         }
 
         function selectBillingTable(t) {
@@ -967,31 +1396,6 @@
             }
         }
 
-        async function settleBillAndClearTable() {
-            if(!activeBillingTable) return;
-            const items = currentOrdersByTable[activeBillingTable] || [];
-            let subtotal = 0;
-            items.forEach(i => subtotal += parseFloat(i.price || 0));
-            const calc = calculateFinalAmounts(subtotal);
-
-            if(confirm(`"${activeBillingTable}"-এর ₹${calc.grandTotal} বিল ক্লোজ এবং পেমেন্ট সম্পন্ন হয়েছে?`)) {
-                for(let i of items) {
-                    try {
-                        await fetch(`${API_BASE_URL}/api/orders/${i.key}`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json', 'x-restaurant-id': RESTAURANT_ID },
-                            body: JSON.stringify({ status: 'Served' })
-                        });
-                    } catch(e) {}
-                }
-
-                alert(`✅ ${activeBillingTable} বিল সেটেল করা হয়েছে!`);
-                clearSelectedTableUI();
-                fetchLiveOrders();
-                fetchSalesHistory();
-            }
-        }
-
         function clearSelectedTableUI() {
             activeBillingTable = null;
             document.getElementById('billingSelectedTableHeading').innerText = "Select an Order";
@@ -1066,297 +1470,7 @@
             selectBillingTable._posHooked = true;
         }
 
-        // সিলেক্ট করা টেবিলের আসল আইটেম, GST, ডিসকাউন্ট ও মোট টাকা হিসাব করবে
-        function buildActiveBillSnapshot() {
-            const tableNo = getActiveBillTableNo();
-            if (!tableNo || !currentOrdersByTable || !currentOrdersByTable[tableNo] || currentOrdersByTable[tableNo].length === 0) {
-                return null;
-            }
-
-            const rawList = currentOrdersByTable[tableNo];
-            const groupedMap = {};
-            let subtotal = 0;
-
-            rawList.forEach(o => {
-                const name = String(o.item_name || o.item || o.name || 'Item').trim();
-                const qty = Number(o.qty ?? o.quantity ?? 1);
-                const unitPrice = parseFloat(o.price ?? o.unit_price ?? 0);
-                const note = String(o.note || o.instructions || o.variant || '').trim();
-                const key = `${name}__${unitPrice}__${note}`;
-
-                if (!groupedMap[key]) {
-                    groupedMap[key] = { name, qty: 0, price: unitPrice, note, total: 0 };
-                }
-                groupedMap[key].qty += qty;
-                groupedMap[key].total += (unitPrice * qty);
-                subtotal += (unitPrice * qty);
-            });
-
-            const items = Object.values(groupedMap);
-
-            // স্ক্রিন বা সেটিংস থেকে GST / সার্ভিস চার্জ / ডিসকাউন্ট নেওয়া
-            const savedCharges = JSON.parse(localStorage.getItem('POS_CHARGES_SETTINGS') || '{}');
-            const gstInput = document.getElementById('gstPercentInput') || document.getElementById('inputGstPercent');
-            const scInput = document.getElementById('serviceChargeInput') || document.getElementById('inputServiceCharge');
-            const discInput = document.getElementById('discountInput') || document.getElementById('inputDiscount');
-
-            const gstPercent = gstInput ? parseFloat(gstInput.value || 0) : parseFloat(savedCharges.gstPercent ?? (typeof currentGstPercent !== 'undefined' ? currentGstPercent : 0));
-            const servicePercent = scInput ? parseFloat(scInput.value || 0) : parseFloat(savedCharges.servicePercent ?? (typeof currentServicePercent !== 'undefined' ? currentServicePercent : 0));
-
-            let discountAmount = 0;
-            if (discInput && parseFloat(discInput.value || 0) > 0) {
-                discountAmount = parseFloat(discInput.value || 0);
-            } else if (typeof currentDiscountAmount !== 'undefined' && currentDiscountAmount > 0) {
-                discountAmount = parseFloat(currentDiscountAmount);
-            }
-
-            const gstAmount = (subtotal * (isNaN(gstPercent) ? 0 : gstPercent)) / 100;
-            const serviceAmount = (subtotal * (isNaN(servicePercent) ? 0 : servicePercent)) / 100;
-            const grandTotal = Math.max(0, subtotal + gstAmount + serviceAmount - discountAmount);
-
-            const brand = (typeof staffBranding !== 'undefined' && staffBranding) ? staffBranding : {};
-            const titleFallback = document.getElementById('billingBrandTitle')?.innerText?.trim();
-
-            return {
-                restaurantName: brand.name || brand.restaurant_name || titleFallback || 'My Restaurant',
-                address: brand.address || '',
-                phone: brand.phone || brand.contact || '',
-                gstin: brand.gstin || brand.gst_no || '',
-                upiId: brand.upi_id || brand.upiId || '',
-                invoiceNo: 'INV-' + String(Date.now()).slice(-6),
-                tableNo,
-                paymentMode: (typeof selectedPaymentMode !== 'undefined' && selectedPaymentMode) ? selectedPaymentMode : 'Cash',
-                items,
-                subtotal,
-                gstPercent: isNaN(gstPercent) ? 0 : gstPercent,
-                gstAmount,
-                servicePercent: isNaN(servicePercent) ? 0 : servicePercent,
-                serviceAmount,
-                discountAmount,
-                grandTotal,
-                dateObj: new Date()
-            };
-        }
-
-        // ১. আধুনিক রিসিট ডিজাইন + পেছনে রেস্টুরেন্টের ওয়াটারমার্ক (১ পেজে ক্লিন প্রিন্ট)
-        function printModernReceipt(billData = {}) {
-            const brand = (typeof staffBranding !== 'undefined' && staffBranding) ? staffBranding : {};
-            const restName = billData.restaurantName || brand.name || brand.restaurant_name || 'My Restaurant';
-            const restAddress = billData.address || brand.address || '';
-            const restPhone = billData.phone || brand.phone || brand.contact || '';
-            const restGstin = billData.gstin || brand.gstin || brand.gst_no || '';
-            const upiId = billData.upiId || brand.upi_id || brand.upiId || '';
-
-            const invoiceNo = billData.invoiceNo || ('INV-' + String(Date.now()).slice(-6));
-            const tableLabel = billData.tableNo
-                ? (String(billData.tableNo).toUpperCase().startsWith('PARCEL') ? billData.tableNo : `Table: ${billData.tableNo}`)
-                : 'Counter / Parcel';
-            const paymentMode = billData.paymentMode || 'Cash';
-
-            const now = billData.dateObj ? new Date(billData.dateObj) : new Date();
-            const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-            const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
-
-            const items = Array.isArray(billData.items) ? billData.items : [];
-            let calcSubtotal = 0;
-
-            const itemsHtml = items.map(it => {
-                const qty = Number(it.qty ?? it.quantity ?? 1);
-                const name = it.name || it.item_name || it.item || 'Item';
-                const note = it.note || it.variant || '';
-                const unitPrice = parseFloat(it.price ?? it.unit_price ?? 0);
-                const lineTotal = it.total != null ? parseFloat(it.total) : (unitPrice * qty);
-                calcSubtotal += lineTotal;
-
-                return `
-                    <tr>
-                        <td class="col-qty">${qty}</td>
-                        <td class="col-item">
-                            <div class="item-name">${escapeReceiptHtml(name)}</div>
-                            ${note ? `<div class="item-note">- ${escapeReceiptHtml(note)}</div>` : ''}
-                        </td>
-                        <td class="col-price">₹${lineTotal.toFixed(2)}</td>
-                    </tr>
-                `;
-            }).join('');
-
-            const subtotal = billData.subtotal != null ? parseFloat(billData.subtotal) : calcSubtotal;
-            const gstPercent = parseFloat(billData.gstPercent ?? 0);
-            const gstAmount = billData.gstAmount != null ? parseFloat(billData.gstAmount) : 0;
-            const servicePercent = parseFloat(billData.servicePercent ?? 0);
-            const serviceAmount = billData.serviceAmount != null ? parseFloat(billData.serviceAmount) : 0;
-            const discountAmount = parseFloat(billData.discountAmount ?? 0);
-            const grandTotal = billData.grandTotal != null
-                ? parseFloat(billData.grandTotal)
-                : Math.max(0, subtotal + gstAmount + serviceAmount - discountAmount);
-
-            let qrImgHtml = '';
-            if (upiId && grandTotal > 0) {
-                const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(restName)}&am=${grandTotal.toFixed(2)}&cu=INR`;
-                const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(upiUri)}`;
-                qrImgHtml = `<img class="qr-img" src="${qrUrl}" alt="UPI QR" />`;
-            }
-
-            const receiptHtml = `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8" />
-<title>Receipt - ${escapeReceiptHtml(restName)}</title>
-<style>
-    @page { margin: 6mm; size: auto; }
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body {
-        margin: 0; padding: 0; background: #ffffff;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-        color: #1f2937; display: flex; justify-content: center;
-    }
-    .receipt-sheet {
-        position: relative; width: 100%; max-width: 340px;
-        padding: 20px 18px 22px; background: #ffffff; overflow: hidden;
-    }
-    /* পেছনের ডায়নামিক রেস্টুরেন্ট ওয়াটারমার্ক */
-    .watermark {
-        position: absolute; top: 50%; left: 50%;
-        transform: translate(-50%, -50%) rotate(-32deg);
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 30px; font-weight: 800; letter-spacing: 3px;
-        text-transform: uppercase; color: rgba(158, 28, 52, 0.08);
-        white-space: nowrap; pointer-events: none; user-select: none; z-index: 0;
-    }
-    .receipt-content { position: relative; z-index: 1; }
-    .header { text-align: center; margin-bottom: 14px; }
-    .rest-name {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 24px; font-weight: 700; color: #9e1c34; margin: 0 0 6px; line-height: 1.2;
-    }
-    .rest-sub { font-size: 11px; color: #555555; line-height: 1.5; margin: 0; }
-    .divider { border: 0; border-top: 1px dashed #cbd5e1; margin: 12px 0; }
-    .meta-row { display: flex; justify-content: space-between; font-size: 11px; color: #374151; line-height: 1.65; }
-    .meta-right { text-align: right; }
-    .meta-label { font-weight: 700; color: #111827; }
-    table.items-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    table.items-table thead th {
-        font-size: 10px; font-weight: 700; color: #6b7280; text-transform: uppercase;
-        letter-spacing: 0.5px; padding: 4px 0 8px; border-bottom: 1px solid #e5e7eb;
-    }
-    table.items-table tbody td { padding: 8px 0; vertical-align: top; border-bottom: 1px solid #f3f4f6; }
-    table.items-table tbody tr:last-child td { border-bottom: none; }
-    .col-qty { width: 30px; text-align: left; font-weight: 600; color: #374151; }
-    .col-item { text-align: left; padding-right: 8px; }
-    .item-name { font-weight: 600; color: #111827; }
-    .item-note { font-size: 10.5px; color: #6b7280; margin-top: 2px; }
-    .col-price { width: 78px; text-align: right; font-weight: 600; color: #111827; white-space: nowrap; }
-    .summary-row { display: flex; justify-content: space-between; font-size: 12px; color: #374151; margin-bottom: 6px; }
-    .summary-row.total-row {
-        margin-top: 12px; margin-bottom: 2px; padding-top: 4px;
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 19px; font-weight: 700; color: #9e1c34;
-    }
-    .footer { text-align: center; margin-top: 14px; }
-    .thanks { font-size: 13px; font-weight: 700; color: #111827; margin: 0 0 10px; }
-    .qr-img {
-        width: 105px; height: 105px; border: 1px solid #e5e7eb;
-        border-radius: 8px; padding: 4px; background: #ffffff; margin: 0 auto 8px; display: block;
-    }
-    .footer-sub { font-size: 9.5px; font-weight: 700; letter-spacing: 0.6px; color: #4b5563; text-transform: uppercase; margin: 4px 0 2px; }
-    .footer-note { font-size: 10.5px; color: #6b7280; margin: 0; }
-</style>
-</head>
-<body>
-    <div class="receipt-sheet">
-        <div class="watermark">${escapeReceiptHtml(restName)}</div>
-        <div class="receipt-content">
-            <div class="header">
-                <h1 class="rest-name">${escapeReceiptHtml(restName)}</h1>
-                ${restAddress ? `<p class="rest-sub">${escapeReceiptHtml(restAddress)}</p>` : ''}
-                ${restPhone ? `<p class="rest-sub">Tel: ${escapeReceiptHtml(restPhone)}</p>` : ''}
-                ${restGstin ? `<p class="rest-sub">GSTIN: ${escapeReceiptHtml(restGstin)}</p>` : ''}
-            </div>
-
-            <hr class="divider" />
-
-            <div class="meta-row">
-                <div>
-                    <div><span class="meta-label">Receipt #:</span> ${escapeReceiptHtml(invoiceNo)}</div>
-                    <div><span class="meta-label">${escapeReceiptHtml(tableLabel)}</span></div>
-                    <div><span class="meta-label">Payment:</span> ${escapeReceiptHtml(paymentMode)}</div>
-                </div>
-                <div class="meta-right">
-                    <div>${escapeReceiptHtml(dateStr)}</div>
-                    <div>${escapeReceiptHtml(timeStr)}</div>
-                </div>
-            </div>
-
-            <hr class="divider" />
-
-            <table class="items-table">
-                <thead>
-                    <tr>
-                        <th class="col-qty">QTY</th>
-                        <th class="col-item">ITEM</th>
-                        <th class="col-price">PRICE</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${itemsHtml || `<tr><td colspan="3" style="text-align:center;color:#9ca3af;padding:12px 0;">Bill Summary Receipt</td></tr>`}
-                </tbody>
-            </table>
-
-            <hr class="divider" />
-
-            <div class="summary-row"><span>Subtotal</span><span>₹${subtotal.toFixed(2)}</span></div>
-            ${gstAmount > 0 ? `<div class="summary-row"><span>Tax (GST ${gstPercent}%)</span><span>₹${gstAmount.toFixed(2)}</span></div>` : ''}
-            ${serviceAmount > 0 ? `<div class="summary-row"><span>Service Charge (${servicePercent}%)</span><span>₹${serviceAmount.toFixed(2)}</span></div>` : ''}
-            ${discountAmount > 0 ? `<div class="summary-row"><span>Discount</span><span>-₹${discountAmount.toFixed(2)}</span></div>` : ''}
-
-            <div class="summary-row total-row">
-                <span>Total</span>
-                <span>₹${grandTotal.toFixed(2)}</span>
-            </div>
-
-            <hr class="divider" />
-
-            <div class="footer">
-                <p class="thanks">Thank you for dining with us!</p>
-                ${qrImgHtml}
-                <p class="footer-sub">${upiId ? 'SCAN TO PAY VIA UPI / DIGITAL WALLET' : 'PLEASE VISIT AGAIN'}</p>
-                <p class="footer-note">or leave us feedback</p>
-            </div>
-        </div>
-    </div>
-</body>
-</html>`;
-
-            const oldFrame = document.getElementById('modernReceiptPrintFrame');
-            if (oldFrame) oldFrame.remove();
-
-            const iframe = document.createElement('iframe');
-            iframe.id = 'modernReceiptPrintFrame';
-            iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-            document.body.appendChild(iframe);
-
-            const doc = iframe.contentWindow.document;
-            doc.open();
-            doc.write(receiptHtml);
-            doc.close();
-
-            const triggerPrint = () => {
-                iframe.contentWindow.focus();
-                iframe.contentWindow.print();
-                setTimeout(() => iframe.remove(), 2500);
-            };
-
-            const qrImg = doc.querySelector('.qr-img');
-            if (qrImg) {
-                let printed = false;
-                const safePrint = () => { if (!printed) { printed = true; triggerPrint(); } };
-                qrImg.onload = safePrint;
-                qrImg.onerror = safePrint;
-                setTimeout(safePrint, 1200);
-            } else {
-                setTimeout(triggerPrint, 250);
-            }
-        }
+       
 
         function printThermalBill(customBillData = null) {
             if (customBillData && typeof customBillData === 'object' && !(customBillData instanceof Event)) {
@@ -1370,45 +1484,6 @@
             }
             printModernReceipt(snap);
         }
-
-        // ২. WhatsApp-এ ফরম্যাট করা বিল পাঠানো
-        function sendWhatsappBill() {
-            const snap = buildActiveBillSnapshot();
-            if (!snap) {
-                alert("WhatsApp-এ বিল পাঠাতে আগে একটি অ্যাক্টিভ টেবিল সিলেক্ট করুন।");
-                return;
-            }
-
-            const lines = [
-                `🧾 *${snap.restaurantName}*`,
-                `Receipt: ${snap.invoiceNo} | Table: ${snap.tableNo}`,
-                `Date: ${new Date().toLocaleDateString('en-IN')}`,
-                `------------------------`
-            ];
-
-            snap.items.forEach(it => {
-                lines.push(`${it.qty}x ${it.name} — ₹${it.total.toFixed(2)}`);
-            });
-
-            lines.push(`------------------------`);
-            lines.push(`Subtotal: ₹${snap.subtotal.toFixed(2)}`);
-            if (snap.gstAmount > 0) lines.push(`GST (${snap.gstPercent}%): ₹${snap.gstAmount.toFixed(2)}`);
-            if (snap.serviceAmount > 0) lines.push(`Service (${snap.servicePercent}%): ₹${snap.serviceAmount.toFixed(2)}`);
-            if (snap.discountAmount > 0) lines.push(`Discount: -₹${snap.discountAmount.toFixed(2)}`);
-            lines.push(`*Total Payable: ₹${snap.grandTotal.toFixed(2)}*`);
-            lines.push(``);
-            lines.push(`Thank you for dining with us! 🙏`);
-
-            const phoneInput = document.getElementById('customerPhoneInput')
-                || document.getElementById('custPhone')
-                || document.getElementById('whatsappPhoneInput');
-            const rawPhone = phoneInput ? phoneInput.value.replace(/\D/g, '') : '';
-            const targetPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
-
-            const waUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
-            window.open(waUrl, '_blank');
-        }
-
         // ৩. রিসেন্ট বিল হিস্ট্রি দেখা, সার্চ করা ও আবার প্রিন্ট করা
         function renderRecentHistoryList(query = '') {
             const modal = document.getElementById('recentHistoryModal');
@@ -1687,16 +1762,374 @@
             alert(`✅ সেটিংস সেভ হয়েছে! (GST: ${gst}%, Service: ${sc}%, Packing: ₹${pack})`);
         }
 
-        // ২. কাউন্টার টেকঅ্যাওয়ে / পার্সেল অর্ডার
+        // ============================================================
+        // New Parcel (সঠিক Search Dishes + লাইভ Cart + কাস্টমার লিঙ্ক)
+        // ============================================================
         async function openTakeawayModal() {
             const modal = document.getElementById('takeawayModal');
             if (!modal) return;
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+
             window._takeawayCart = {};
+            const searchEl = document.getElementById('takeawaySearchInput');
+            if (searchEl) searchEl.value = '';
+
             await getPosMenuList();
             renderTakeawayDishes('');
-            updateTakeawaySummary();
+            renderTakeawayCart();
+        }
+
+        function filterTakeawayDishes() {
+            const q = document.getElementById('takeawaySearchInput')?.value || '';
+            renderTakeawayDishes(q);
+        }
+
+        function renderTakeawayDishes(query = '') {
+            const container = document.getElementById('takeawayDishList');
+            if (!container) return;
+
+            const q = String(query || '').trim().toLowerCase();
+            const menu = window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []);
+            const list = menu.filter(m => {
+                const name = String(m.name || m.item_name || '').toLowerCase();
+                const cat = String(m.category || '').toLowerCase();
+                return !q || name.includes(q) || cat.includes(q);
+            });
+
+            if (list.length === 0) {
+                container.innerHTML = `<div class="text-center py-8 text-xs text-gray-400 font-semibold">কোনো ডিশ পাওয়া যায়নি।</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(m => {
+                const id = String(m.id ?? m.name ?? m.item_name);
+                const name = m.name || m.item_name || 'Item';
+                const price = parseFloat(m.price || 0);
+                const qty = window._takeawayCart[id]?.qty || 0;
+
+                return `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl border bg-white gap-2">
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-gray-900 truncate">${safeEscHtml(name)}</div>
+                            <div class="text-[11px] font-semibold text-emerald-700">₹${price.toFixed(0)}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" onclick="changeTakeawayQty('${safeEscHtml(id)}', -1)" class="w-7 h-7 rounded-lg bg-gray-100 hover:bg-gray-200 font-bold text-sm">-</button>
+                            <span class="w-5 text-center text-xs font-extrabold">${qty}</span>
+                            <button type="button" onclick="changeTakeawayQty('${safeEscHtml(id)}', 1)" class="w-7 h-7 rounded-lg bg-gray-900 text-white hover:bg-gray-700 font-bold text-sm">+</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function changeTakeawayQty(itemId, delta) {
+            const menu = window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []);
+            const found = menu.find(m => String(m.id ?? m.name ?? m.item_name) === String(itemId));
+            if (!found) return;
+
+            const cur = window._takeawayCart[itemId] || {
+                id: itemId,
+                name: found.name || found.item_name,
+                price: parseFloat(found.price || 0),
+                qty: 0
+            };
+            cur.qty += delta;
+            if (cur.qty <= 0) delete window._takeawayCart[itemId];
+            else window._takeawayCart[itemId] = cur;
+
+            renderTakeawayDishes(document.getElementById('takeawaySearchInput')?.value || '');
+            renderTakeawayCart();
+        }
+
+        function renderTakeawayCart() {
+            const cartBox = document.getElementById('takeawayCartList');
+            const totalEl = document.getElementById('takeawayCartTotal');
+            const countEl = document.getElementById('takeawayCartCount');
+            const items = Object.values(window._takeawayCart || {});
+
+            const totalQty = items.reduce((s, i) => s + i.qty, 0);
+            const totalAmt = items.reduce((s, i) => s + (i.qty * i.price), 0);
+
+            if (countEl) countEl.innerText = `${totalQty} Items`;
+            if (totalEl) totalEl.innerText = `₹${totalAmt.toFixed(2)}`;
+            if (!cartBox) return;
+
+            if (items.length === 0) {
+                cartBox.innerHTML = `<p class="text-center text-xs text-gray-400 py-10">কার্ট খালি আছে</p>`;
+                return;
+            }
+
+            cartBox.innerHTML = items.map(it => `
+                <div class="flex items-center justify-between p-2 rounded-xl bg-white border text-xs">
+                    <div class="min-w-0 pr-2">
+                        <div class="font-bold text-gray-900 truncate">${safeEscHtml(it.name)}</div>
+                        <div class="text-[10px] text-gray-500">${it.qty} × ₹${it.price.toFixed(0)}</div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span class="font-extrabold text-gray-900">₹${(it.qty * it.price).toFixed(0)}</span>
+                        <button type="button" onclick="changeTakeawayQty('${safeEscHtml(it.id)}', -1)" class="w-6 h-6 rounded bg-red-50 text-red-600 font-bold">-</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function submitTakeawayOrder() {
+            const items = Object.values(window._takeawayCart || {});
+            if (items.length === 0) {
+                alert("দয়া করে অন্তত একটি আইটেম কার্টে যোগ করুন।");
+                return;
+            }
+
+            const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
+            if (!restId) return;
+
+            const custName = document.getElementById('takeawayCustName')?.value.trim() || '';
+            const custPhone = document.getElementById('takeawayCustPhone')?.value.trim() || '';
+            const tag = String(Date.now()).slice(-3);
+            const parcelTableNo = `PARCEL-${tag}`;
+
+            try {
+                for (const it of items) {
+                    const res = await fetch(`${API_BASE_URL}/api/orders`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'x-restaurant-id': restId },
+                        body: JSON.stringify({
+                            restaurant_id: restId,
+                            table_no: parcelTableNo,
+                            tableNo: parcelTableNo,
+                            item_name: it.name,
+                            item: it.name,
+                            qty: it.qty,
+                            quantity: it.qty,
+                            price: it.price,
+                            is_parcel: true,
+                            status: 'Pending',
+                            items: [{ item_name: it.name, name: it.name, qty: it.qty, price: it.price }]
+                        })
+                    });
+                    if (!res.ok) throw new Error('Order failed');
+                }
+
+                // পার্সেলের কাস্টমার নাম ও ফোন সরাসরি এই পার্সেল বিলের সাথে জুড়ে দেওয়া হলো
+                if (custName || custPhone) {
+                    window._tableCustomers[parcelTableNo] = { name: custName, phone: custPhone };
+                }
+
+                window._takeawayCart = {};
+                if (document.getElementById('takeawayCustName')) document.getElementById('takeawayCustName').value = '';
+                if (document.getElementById('takeawayCustPhone')) document.getElementById('takeawayCustPhone').value = '';
+
+                closeTakeawayModal();
+                activeBillingTable = parcelTableNo;
+                await fetchLiveOrders();
+                alert(`✅ পার্সেল অর্ডার (${parcelTableNo}) কিচেনে পাঠানো হয়েছে!`);
+            } catch (e) {
+                console.error('submitTakeawayOrder error:', e);
+                alert(`❌ পার্সেল অর্ডার সেভ হয়নি: ${e.message}`);
+            }
+        }
+
+        // ============================================================
+        // রানিং টেবিলে পরে খাবার বা এক্সট্রা পার্সেল যোগ করা (+ Add Item / Parcel)
+        // ============================================================
+        window._quickAddCart = {};
+        window._quickAddAsParcel = false;
+
+        function ensureQuickAddButtonOnBillPanel() {
+            if (document.getElementById('btnQuickAddRunningTable')) return;
+            const custBtn = document.querySelector('button[onclick*="openCustomerModal"]');
+            if (!custBtn || !custBtn.parentElement) return;
+
+            const addBtn = document.createElement('button');
+            addBtn.id = 'btnQuickAddRunningTable';
+            addBtn.type = 'button';
+            addBtn.onclick = openQuickAddModal;
+            addBtn.className = 'px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition-all mr-1.5';
+            addBtn.innerText = '+ Add Item / Parcel';
+            custBtn.parentElement.insertBefore(addBtn, custBtn);
+        }
+
+        async function openQuickAddModal() {
+            const tableNo = activeBillingTable || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
+            if (!tableNo) {
+                alert("আইটেম যোগ করতে আগে বামদিক থেকে একটি টেবিল সিলেক্ট করুন।");
+                return;
+            }
+
+            window._quickAddCart = {};
+            window._quickAddAsParcel = false;
+
+            let modal = document.getElementById('quickAddModal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'quickAddModal';
+                modal.className = 'fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4';
+                modal.innerHTML = `
+                    <div class="bg-white rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-extrabold text-base text-gray-900">Add to <span id="quickAddTableLabel" class="text-primary"></span></h3>
+                            <button type="button" onclick="closeQuickAddModal()" class="text-gray-400 hover:text-gray-700 font-bold text-lg">✕</button>
+                        </div>
+
+                        <!-- Dine-In নাকি Parcel (প্যাকেট) টগল -->
+                        <div class="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">
+                            <button type="button" id="qaModeDine" onclick="setQuickAddMode(false)" class="py-1.5 rounded-lg text-xs font-bold bg-white text-gray-900 shadow-sm">🍽️ টেবিলে খাবে</button>
+                            <button type="button" id="qaModeParcel" onclick="setQuickAddMode(true)" class="py-1.5 rounded-lg text-xs font-bold text-gray-500">📦 পার্সেল (প্যাকেট)</button>
+                        </div>
+
+                        <input id="quickAddSearchInput" type="search" oninput="filterQuickAddDishes()" placeholder="খাবারের নাম খুঁজুন..." class="w-full px-3.5 py-2 border-2 border-gray-200 focus:border-primary rounded-xl text-xs font-medium outline-none" />
+                        <div id="quickAddDishList" class="max-h-64 overflow-y-auto space-y-2 pr-1"></div>
+
+                        <div class="pt-2 border-t flex items-center justify-between gap-2">
+                            <div class="text-xs font-bold text-gray-700">Selected: <span id="qaSelectedSummary" class="text-primary">0 Items (₹0)</span></div>
+                            <button type="button" onclick="submitQuickAddItems()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">
+                                Add & Send KOT
+                            </button>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+            }
+
+            document.getElementById('quickAddTableLabel').innerText = String(tableNo).startsWith('PARCEL') ? tableNo : `Table ${tableNo}`;
+            document.getElementById('quickAddSearchInput').value = '';
+            setQuickAddMode(false);
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            await getPosMenuList();
+            renderQuickAddDishes('');
+            updateQuickAddSummary();
+        }
+
+        function closeQuickAddModal() {
+            const modal = document.getElementById('quickAddModal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function setQuickAddMode(isParcel) {
+            window._quickAddAsParcel = !!isParcel;
+            const dBtn = document.getElementById('qaModeDine');
+            const pBtn = document.getElementById('qaModeParcel');
+            if (dBtn && pBtn) {
+                dBtn.className = !isParcel ? 'py-1.5 rounded-lg text-xs font-bold bg-white text-gray-900 shadow-sm' : 'py-1.5 rounded-lg text-xs font-bold text-gray-500';
+                pBtn.className = isParcel ? 'py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white shadow-sm' : 'py-1.5 rounded-lg text-xs font-bold text-gray-500';
+            }
+        }
+
+        function filterQuickAddDishes() {
+            renderQuickAddDishes(document.getElementById('quickAddSearchInput')?.value || '');
+        }
+
+        function renderQuickAddDishes(query = '') {
+            const container = document.getElementById('quickAddDishList');
+            if (!container) return;
+
+            const q = String(query || '').trim().toLowerCase();
+            const menu = window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []);
+            const list = menu.filter(m => !q || String(m.name || m.item_name || '').toLowerCase().includes(q));
+
+            if (list.length === 0) {
+                container.innerHTML = `<div class="text-center py-6 text-xs text-gray-400 font-semibold">কোনো আইটেম পাওয়া যায়নি।</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(m => {
+                const id = String(m.id ?? m.name ?? m.item_name);
+                const name = m.name || m.item_name || 'Item';
+                const price = parseFloat(m.price || 0);
+                const qty = window._quickAddCart[id]?.qty || 0;
+
+                return `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl border bg-gray-50/70 gap-2">
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-gray-900 truncate">${safeEscHtml(name)}</div>
+                            <div class="text-[11px] font-semibold text-emerald-700">₹${price.toFixed(0)}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" onclick="changeQuickAddQty('${safeEscHtml(id)}', -1)" class="w-7 h-7 rounded-lg bg-white border hover:bg-gray-100 font-bold text-sm">-</button>
+                            <span class="w-5 text-center text-xs font-extrabold">${qty}</span>
+                            <button type="button" onclick="changeQuickAddQty('${safeEscHtml(id)}', 1)" class="w-7 h-7 rounded-lg bg-gray-900 text-white hover:bg-gray-700 font-bold text-sm">+</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function changeQuickAddQty(itemId, delta) {
+            const menu = window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []);
+            const found = menu.find(m => String(m.id ?? m.name ?? m.item_name) === String(itemId));
+            if (!found) return;
+
+            const cur = window._quickAddCart[itemId] || {
+                id: itemId,
+                name: found.name || found.item_name,
+                price: parseFloat(found.price || 0),
+                qty: 0
+            };
+            cur.qty += delta;
+            if (cur.qty <= 0) delete window._quickAddCart[itemId];
+            else window._quickAddCart[itemId] = cur;
+
+            renderQuickAddDishes(document.getElementById('quickAddSearchInput')?.value || '');
+            updateQuickAddSummary();
+        }
+
+        function updateQuickAddSummary() {
+            const items = Object.values(window._quickAddCart || {});
+            const qty = items.reduce((s, i) => s + i.qty, 0);
+            const amt = items.reduce((s, i) => s + (i.qty * i.price), 0);
+            const el = document.getElementById('qaSelectedSummary');
+            if (el) el.innerText = `${qty} Items (₹${amt.toFixed(0)})`;
+        }
+
+        async function submitQuickAddItems() {
+            const tableNo = activeBillingTable || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
+            const items = Object.values(window._quickAddCart || {});
+            if (!tableNo || items.length === 0) {
+                alert("দয়া করে অন্তত একটি আইটেম সিলেক্ট করুন।");
+                return;
+            }
+
+            const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
+            const isPack = window._quickAddAsParcel;
+
+            try {
+                for (const it of items) {
+                    const finalName = isPack ? `${it.name} (Parcel)` : it.name;
+                    const res = await fetch(`${API_BASE_URL}/api/orders`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'x-restaurant-id': restId },
+                        body: JSON.stringify({
+                            restaurant_id: restId,
+                            table_no: tableNo,
+                            tableNo: tableNo,
+                            item_name: finalName,
+                            item: finalName,
+                            qty: it.qty,
+                            quantity: it.qty,
+                            price: it.price,
+                            is_parcel: isPack || String(tableNo).toUpperCase().startsWith('PARCEL-'),
+                            status: 'Pending',
+                            items: [{ item_name: finalName, name: finalName, qty: it.qty, price: it.price }]
+                        })
+                    });
+                    if (!res.ok) throw new Error('Failed to add item');
+                }
+
+                window._quickAddCart = {};
+                closeQuickAddModal();
+                await fetchLiveOrders();
+                alert(`✅ নতুন আইটেম ${tableNo}-এর বিলে যোগ হয়েছে এবং কিচেনে KOT পাঠানো হয়েছে!`);
+            } catch (e) {
+                console.error('submitQuickAddItems error:', e);
+                alert(`❌ আইটেম যোগ করা যায়নি: ${e.message}`);
+            }
         }
 
         function getTakeawayDishContainer() {
@@ -1717,268 +2150,12 @@
             return container;
         }
 
-        function renderTakeawayDishes(query = '') {
-            const container = getTakeawayDishContainer();
-            if (!container) return;
+        
 
-            const q = String(query || '').trim().toLowerCase();
-            const list = (window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []))
-                .filter(m => {
-                    const name = String(m.name || m.item_name || '').toLowerCase();
-                    const cat = String(m.category || '').toLowerCase();
-                    return !q || name.includes(q) || cat.includes(q);
-                });
 
-            if (list.length === 0) {
-                container.innerHTML = `<div class="text-center py-6 text-xs text-gray-400 font-semibold">কোনো মেনু আইটেম পাওয়া যায়নি।</div>`;
-                return;
-            }
+        
 
-            container.innerHTML = list.map(m => {
-                const id = String(m.id ?? m.name ?? m.item_name);
-                const name = m.name || m.item_name || 'Item';
-                const price = parseFloat(m.price || 0);
-                const qty = window._takeawayCart[id]?.qty || 0;
-
-                return `
-                    <div class="flex items-center justify-between p-2.5 rounded-xl border border-gray-200 bg-white gap-2">
-                        <div class="min-w-0">
-                            <div class="text-xs font-bold text-gray-900 truncate">${safeEscHtml(name)}</div>
-                            <div class="text-[11px] font-semibold text-emerald-700">₹${price.toFixed(0)}</div>
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" onclick="changeTakeawayQty('${safeEscHtml(id)}', -1)" class="w-7 h-7 rounded-lg bg-gray-100 hover:bg-gray-200 font-bold text-sm">-</button>
-                            <span class="w-6 text-center text-xs font-extrabold">${qty}</span>
-                            <button type="button" onclick="changeTakeawayQty('${safeEscHtml(id)}', 1)" class="w-7 h-7 rounded-lg bg-gray-900 text-white hover:bg-gray-700 font-bold text-sm">+</button>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-        }
-
-        function changeTakeawayQty(itemId, delta) {
-            const list = window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []);
-            const found = list.find(m => String(m.id ?? m.name ?? m.item_name) === String(itemId));
-            if (!found) return;
-
-            const current = window._takeawayCart[itemId] || {
-                id: itemId,
-                name: found.name || found.item_name,
-                price: parseFloat(found.price || 0),
-                qty: 0
-            };
-            current.qty += delta;
-            if (current.qty <= 0) delete window._takeawayCart[itemId];
-            else window._takeawayCart[itemId] = current;
-
-            const searchEl = document.getElementById('takeawaySearchInput')
-                || document.querySelector('#takeawayModal input[type="search"], #takeawayModal input[placeholder*="Search"], #takeawayModal input[placeholder*="খুঁজুন"]');
-            renderTakeawayDishes(searchEl ? searchEl.value : '');
-            updateTakeawaySummary();
-        }
-
-        function updateTakeawaySummary() {
-            const items = Object.values(window._takeawayCart);
-            const count = items.reduce((s, i) => s + i.qty, 0);
-            const total = items.reduce((s, i) => s + (i.qty * i.price), 0);
-
-            const totalEl = document.getElementById('takeawayCartTotal') || document.getElementById('takeawayTotalAmount');
-            const countEl = document.getElementById('takeawayCartCount');
-            if (totalEl) totalEl.innerText = `₹${total.toFixed(2)}`;
-            if (countEl) countEl.innerText = `${count} Items`;
-        }
-
-        function filterTakeawayDishes() {
-            const searchEl = document.getElementById('takeawaySearchInput')
-                || document.querySelector('#takeawayModal input[type="search"], #takeawayModal input[type="text"]');
-            renderTakeawayDishes(searchEl ? searchEl.value : '');
-        }
-
-        async function submitTakeawayOrder() {
-            const items = Object.values(window._takeawayCart);
-            if (items.length === 0) {
-                alert("দয়া করে অন্তত একটি আইটেম সিলেক্ট করুন।");
-                return;
-            }
-
-            const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
-            if (!restId) {
-                alert("❌ Restaurant ID পাওয়া যায়নি।");
-                return;
-            }
-
-            const custNameEl = document.getElementById('takeawayCustomerName') || document.getElementById('parcelCustomerName');
-            const custTag = custNameEl && custNameEl.value.trim()
-                ? custNameEl.value.trim().slice(0, 10).replace(/\s+/g, '')
-                : String(Date.now()).slice(-3);
-            const parcelTableNo = `PARCEL-${custTag}`;
-
-            try {
-                for (const it of items) {
-                    const res = await fetch(`${API_BASE_URL}/api/orders`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'x-restaurant-id': restId
-                        },
-                        body: JSON.stringify({
-                            restaurant_id: restId,
-                            table_no: parcelTableNo,
-                            tableNo: parcelTableNo,
-                            item_name: it.name,
-                            item: it.name,
-                            qty: it.qty,
-                            quantity: it.qty,
-                            price: it.price,
-                            is_parcel: true,
-                            status: 'Pending',
-                            items: [{ item_name: it.name, name: it.name, qty: it.qty, price: it.price }]
-                        })
-                    });
-                    if (!res.ok) {
-                        const errData = await res.json().catch(() => ({}));
-                        throw new Error(errData.error || 'Order submit failed');
-                    }
-                }
-
-                window._takeawayCart = {};
-                if (typeof closeTakeawayModal === 'function') closeTakeawayModal();
-                if (typeof fetchLiveOrders === 'function') await fetchLiveOrders();
-                alert(`✅ পার্সেল অর্ডার (${parcelTableNo}) কিচেনে পাঠানো হয়েছে!`);
-            } catch (e) {
-                console.error('submitTakeawayOrder error:', e);
-                alert(`❌ পার্সেল অর্ডার সেভ হয়নি: ${e.message}`);
-            }
-        }
-
-        // ৩. রানিং টেবিলে Quick Add Item
-        async function openQuickAddModal() {
-            const tableNo = typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '';
-            if (!tableNo) {
-                alert("আইটেম যোগ করতে আগে একটি অ্যাক্টিভ টেবিল সিলেক্ট করুন।");
-                return;
-            }
-
-            let modal = document.getElementById('quickAddModal');
-            if (!modal) {
-                modal = document.createElement('div');
-                modal.id = 'quickAddModal';
-                modal.className = 'fixed inset-0 z-50 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4';
-                modal.innerHTML = `
-                    <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-2xl">
-                        <div class="flex items-center justify-between mb-3">
-                            <h3 class="font-extrabold text-base text-gray-900">Quick Add Item (<span id="quickAddTableLabel"></span>)</h3>
-                            <button type="button" onclick="closeQuickAddModal()" class="text-gray-400 hover:text-gray-700 font-bold text-lg">✕</button>
-                        </div>
-                        <input id="quickAddSearchInput" type="text" oninput="filterQuickAddDishes()" placeholder="খাবারের নাম খুঁজুন..." class="w-full px-3.5 py-2.5 border rounded-xl text-sm mb-3 outline-none" />
-                        <div id="quickAddDishList" class="max-h-72 overflow-y-auto space-y-2"></div>
-                    </div>
-                `;
-                document.body.appendChild(modal);
-            }
-
-            const lbl = document.getElementById('quickAddTableLabel');
-            if (lbl) lbl.innerText = `Table ${tableNo}`;
-
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-
-            await getPosMenuList();
-            renderQuickAddDishes('');
-        }
-
-        function closeQuickAddModal() {
-            const modal = document.getElementById('quickAddModal');
-            if (!modal) return;
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function renderQuickAddDishes(query = '') {
-            const modal = document.getElementById('quickAddModal');
-            if (!modal) return;
-
-            let container = document.getElementById('quickAddDishList')
-                || document.getElementById('quickAddItemsList')
-                || document.getElementById('dynamicQuickAddBox');
-
-            if (!container) {
-                const card = modal.firstElementChild || modal;
-                container = document.createElement('div');
-                container.id = 'dynamicQuickAddBox';
-                container.className = 'mt-3 max-h-64 overflow-y-auto space-y-2 text-left';
-                card.appendChild(container);
-            }
-
-            const q = String(query || '').trim().toLowerCase();
-            const list = (window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []))
-                .filter(m => {
-                    const name = String(m.name || m.item_name || '').toLowerCase();
-                    return !q || name.includes(q);
-                });
-
-            if (list.length === 0) {
-                container.innerHTML = `<div class="text-center py-6 text-xs text-gray-400 font-semibold">কোনো আইটেম পাওয়া যায়নি।</div>`;
-                return;
-            }
-
-            container.innerHTML = list.map((m, idx) => {
-                const name = m.name || m.item_name || 'Item';
-                const price = parseFloat(m.price || 0);
-                return `
-                    <div class="flex items-center justify-between p-2.5 rounded-xl border border-gray-200 bg-gray-50/70 gap-2">
-                        <div class="min-w-0">
-                            <div class="text-xs font-bold text-gray-900 truncate">${safeEscHtml(name)}</div>
-                            <div class="text-[11px] font-semibold text-emerald-700">₹${price.toFixed(0)}</div>
-                        </div>
-                        <button type="button" onclick="quickAddItemToActiveTable('${safeEscHtml(name)}', ${price})" class="px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-bold hover:bg-emerald-700 shrink-0">
-                            + Add
-                        </button>
-                    </div>
-                `;
-            }).join('');
-        }
-
-        function filterQuickAddDishes() {
-            const searchEl = document.getElementById('quickAddSearchInput')
-                || document.querySelector('#quickAddModal input[type="search"], #quickAddModal input[type="text"]');
-            renderQuickAddDishes(searchEl ? searchEl.value : '');
-        }
-
-        async function quickAddItemToActiveTable(itemName, price) {
-            const tableNo = typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '';
-            const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
-            if (!tableNo || !restId) return;
-
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/orders`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'x-restaurant-id': restId
-                    },
-                    body: JSON.stringify({
-                        restaurant_id: restId,
-                        table_no: tableNo,
-                        tableNo: tableNo,
-                        item_name: itemName,
-                        item: itemName,
-                        qty: 1,
-                        quantity: 1,
-                        price: parseFloat(price || 0),
-                        is_parcel: String(tableNo).toUpperCase().startsWith('PARCEL-'),
-                        status: 'Pending',
-                        items: [{ item_name: itemName, name: itemName, qty: 1, price: parseFloat(price || 0) }]
-                    })
-                });
-                if (!res.ok) throw new Error('Failed to add item');
-                if (typeof fetchLiveOrders === 'function') await fetchLiveOrders();
-                alert(`✅ "${itemName}" Table ${tableNo}-এ যোগ হয়েছে!`);
-            } catch (e) {
-                console.error('quickAddItemToActiveTable error:', e);
-                alert("❌ আইটেম যোগ করা যায়নি, আবার চেষ্টা করুন।");
-            }
-        }
+        
 
         // ৪. Split Payment (Cash + UPI + Card)
         function openSplitPaymentModal() {
@@ -2161,7 +2338,6 @@
         function closeEodReportModal() { document.getElementById('eodReportModal')?.classList.add('hidden'); document.getElementById('eodReportModal')?.classList.remove('flex'); }
         function closeChargesSettingsModal() { document.getElementById('chargesSettingsModal')?.classList.add('hidden'); document.getElementById('chargesSettingsModal')?.classList.remove('flex'); }
         function closeRecentHistoryModal() { document.getElementById('recentHistoryModal')?.classList.add('hidden'); document.getElementById('recentHistoryModal')?.classList.remove('flex'); }
-        function openCustomerModal() { document.getElementById('customerModal')?.classList.remove('hidden'); document.getElementById('customerModal')?.classList.add('flex'); }
         function closeCustomerModal() { document.getElementById('customerModal')?.classList.add('hidden'); document.getElementById('customerModal')?.classList.remove('flex'); }
         function closeSplitPaymentModal() { document.getElementById('splitPaymentModal')?.classList.add('hidden'); document.getElementById('splitPaymentModal')?.classList.remove('flex'); }
         function dismissParcelAlert() { document.getElementById('parcelReadyAlertBanner')?.classList.add('hidden'); }
