@@ -2048,10 +2048,64 @@
             custBtn.parentElement.insertBefore(addBtn, custBtn);
         }
 
+        // ============================================================
+        // Add Item / Parcel (রানিং টেবিলে পরে খাবার বা পার্সেল যোগ করা)
+        // ============================================================
+        window._qaMenuList = [];
+        window._quickAddCart = {};
+        window._quickAddAsParcel = false;
+
+        function escQaHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        async function loadQuickAddMenu() {
+            const existing = [
+                window._parcelMenuList,
+                window._posMenuFallback,
+                typeof menuItems !== 'undefined' ? menuItems : null,
+                typeof allMenuItems !== 'undefined' ? allMenuItems : null,
+                typeof posMenuItems !== 'undefined' ? posMenuItems : null,
+                typeof menuCache !== 'undefined' ? menuCache : null
+            ].find(arr => Array.isArray(arr) && arr.length > 0);
+
+            if (existing) {
+                window._qaMenuList = existing;
+                return existing;
+            }
+
+            const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
+            if (!restId) return [];
+
+            const urls = [`${API_BASE_URL}/api/menu`, `${API_BASE_URL}/api/menu/${restId}`];
+            for (const url of urls) {
+                try {
+                    const res = await fetch(url, { headers: { 'x-restaurant-id': restId } });
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    const list = Array.isArray(data) ? data : (data.menu || data.items || data.dishes || data.data || []);
+                    if (Array.isArray(list) && list.length > 0) {
+                        window._qaMenuList = list;
+                        return list;
+                    }
+                } catch (e) {
+                    console.error('QuickAdd menu load error:', e);
+                }
+            }
+            return [];
+        }
+
         async function openQuickAddModal() {
-            const tableNo = activeBillingTable || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
-            if (!tableNo) {
-                alert("আইটেম যোগ করতে আগে বামদিক থেকে একটি টেবিল সিলেক্ট করুন।");
+            const tableNo = activeBillingTable
+                || window._lastSelectedBillingTable
+                || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
+
+            if (!tableNo || !currentOrdersByTable || !currentOrdersByTable[tableNo]) {
+                alert("আইটেম যোগ করতে আগে বামদিক থেকে একটি রানিং টেবিল বা পার্সেল সিলেক্ট করুন।");
                 return;
             }
 
@@ -2062,42 +2116,48 @@
             if (!modal) {
                 modal = document.createElement('div');
                 modal.id = 'quickAddModal';
-                modal.className = 'fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4';
-                modal.innerHTML = `
-                    <div class="bg-white rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-3">
-                        <div class="flex items-center justify-between">
-                            <h3 class="font-extrabold text-base text-gray-900">Add to <span id="quickAddTableLabel" class="text-primary"></span></h3>
-                            <button type="button" onclick="closeQuickAddModal()" class="text-gray-400 hover:text-gray-700 font-bold text-lg">✕</button>
-                        </div>
-
-                        <!-- Dine-In নাকি Parcel (প্যাকেট) টগল -->
-                        <div class="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">
-                            <button type="button" id="qaModeDine" onclick="setQuickAddMode(false)" class="py-1.5 rounded-lg text-xs font-bold bg-white text-gray-900 shadow-sm">🍽️ টেবিলে খাবে</button>
-                            <button type="button" id="qaModeParcel" onclick="setQuickAddMode(true)" class="py-1.5 rounded-lg text-xs font-bold text-gray-500">📦 পার্সেল (প্যাকেট)</button>
-                        </div>
-
-                        <input id="quickAddSearchInput" type="search" oninput="filterQuickAddDishes()" placeholder="খাবারের নাম খুঁজুন..." class="w-full px-3.5 py-2 border-2 border-gray-200 focus:border-primary rounded-xl text-xs font-medium outline-none" />
-                        <div id="quickAddDishList" class="max-h-64 overflow-y-auto space-y-2 pr-1"></div>
-
-                        <div class="pt-2 border-t flex items-center justify-between gap-2">
-                            <div class="text-xs font-bold text-gray-700">Selected: <span id="qaSelectedSummary" class="text-primary">0 Items (₹0)</span></div>
-                            <button type="button" onclick="submitQuickAddItems()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">
-                                Add & Send KOT
-                            </button>
-                        </div>
-                    </div>
-                `;
                 document.body.appendChild(modal);
             }
 
-            document.getElementById('quickAddTableLabel').innerText = String(tableNo).startsWith('PARCEL') ? tableNo : `Table ${tableNo}`;
-            document.getElementById('quickAddSearchInput').value = '';
-            setQuickAddMode(false);
+            modal.className = 'fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4';
 
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
+            const displayTable = String(tableNo).toUpperCase().startsWith('PARCEL') ? tableNo : `Table ${tableNo}`;
 
-            await getPosMenuList();
+            // পুরনো HTML আইডি সমস্যা এড়াতে ভেতরের পুরো UI ক্লিন করে তৈরি করবে
+            modal.innerHTML = `
+                <div class="bg-white rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-3 border">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-extrabold text-base text-gray-900">Add Item → <span class="text-primary">${escQaHtml(displayTable)}</span></h3>
+                        <button type="button" onclick="closeQuickAddModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 text-gray-500 font-bold text-lg">✕</button>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">
+                        <button type="button" id="qaModeDine" onclick="setQuickAddMode(false)" class="py-1.5 rounded-lg text-xs font-bold bg-white text-gray-900 shadow-sm">🍽️ টেবিলে খাবে</button>
+                        <button type="button" id="qaModeParcel" onclick="setQuickAddMode(true)" class="py-1.5 rounded-lg text-xs font-bold text-gray-500">📦 পার্সেল (প্যাকেট)</button>
+                    </div>
+
+                    <input id="quickAddSearchInput" type="search" oninput="filterQuickAddDishes()" placeholder="খাবারের নাম খুঁজুন..." class="w-full px-3.5 py-2 border-2 border-gray-200 focus:border-primary rounded-xl text-xs font-medium outline-none" />
+
+                    <div id="quickAddDishList" class="h-64 overflow-y-auto space-y-2 pr-1 border rounded-2xl p-2 bg-gray-50">
+                        <p class="text-center text-xs text-gray-400 py-10">মেনু লোড হচ্ছে...</p>
+                    </div>
+
+                    <div class="pt-2 border-t flex items-center justify-between gap-2">
+                        <div class="text-xs font-bold text-gray-700">Selected: <span id="qaSelectedSummary" class="text-primary">0 Items (₹0)</span></div>
+                        <button type="button" id="btnSubmitQuickAdd" onclick="submitQuickAddItems()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">
+                            Add & Send KOT
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            const list = await loadQuickAddMenu();
+            if (list.length === 0) {
+                const box = document.getElementById('quickAddDishList');
+                if (box) box.innerHTML = `<p class="text-center text-xs text-red-500 font-semibold py-10">মেনু আইটেম পাওয়া যায়নি।</p>`;
+                return;
+            }
+
             renderQuickAddDishes('');
             updateQuickAddSummary();
         }
@@ -2114,8 +2174,12 @@
             const dBtn = document.getElementById('qaModeDine');
             const pBtn = document.getElementById('qaModeParcel');
             if (dBtn && pBtn) {
-                dBtn.className = !isParcel ? 'py-1.5 rounded-lg text-xs font-bold bg-white text-gray-900 shadow-sm' : 'py-1.5 rounded-lg text-xs font-bold text-gray-500';
-                pBtn.className = isParcel ? 'py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white shadow-sm' : 'py-1.5 rounded-lg text-xs font-bold text-gray-500';
+                dBtn.className = !isParcel
+                    ? 'py-1.5 rounded-lg text-xs font-bold bg-white text-gray-900 shadow-sm'
+                    : 'py-1.5 rounded-lg text-xs font-bold text-gray-500';
+                pBtn.className = isParcel
+                    ? 'py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white shadow-sm'
+                    : 'py-1.5 rounded-lg text-xs font-bold text-gray-500';
             }
         }
 
@@ -2128,50 +2192,50 @@
             if (!container) return;
 
             const q = String(query || '').trim().toLowerCase();
-            const menu = window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []);
-            const list = menu.filter(m => !q || String(m.name || m.item_name || '').toLowerCase().includes(q));
+            const matched = [];
+            window._qaMenuList.forEach((m, idx) => {
+                const name = String(m.name || m.item_name || m.title || '').trim();
+                const cat = String(m.category || '').toLowerCase();
+                if (!name) return;
+                if (!q || name.toLowerCase().includes(q) || cat.includes(q)) {
+                    matched.push({ idx, name, price: parseFloat(m.price || 0) || 0 });
+                }
+            });
 
-            if (list.length === 0) {
-                container.innerHTML = `<div class="text-center py-6 text-xs text-gray-400 font-semibold">কোনো আইটেম পাওয়া যায়নি।</div>`;
+            if (matched.length === 0) {
+                container.innerHTML = `<p class="text-center py-8 text-xs text-gray-400 font-semibold">কোনো খাবার পাওয়া যায়নি</p>`;
                 return;
             }
 
-            container.innerHTML = list.map(m => {
-                const id = String(m.id ?? m.name ?? m.item_name);
-                const name = m.name || m.item_name || 'Item';
-                const price = parseFloat(m.price || 0);
-                const qty = window._quickAddCart[id]?.qty || 0;
-
+            container.innerHTML = matched.map(item => {
+                const qty = window._quickAddCart[item.idx]?.qty || 0;
                 return `
-                    <div class="flex items-center justify-between p-2.5 rounded-xl border bg-gray-50/70 gap-2">
+                    <div class="flex items-center justify-between p-2.5 rounded-xl border bg-white gap-2">
                         <div class="min-w-0">
-                            <div class="text-xs font-bold text-gray-900 truncate">${safeEscHtml(name)}</div>
-                            <div class="text-[11px] font-semibold text-emerald-700">₹${price.toFixed(0)}</div>
+                            <div class="text-xs font-bold text-gray-900 truncate">${escQaHtml(item.name)}</div>
+                            <div class="text-[11px] font-semibold text-emerald-700">₹${item.price.toFixed(0)}</div>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" onclick="changeQuickAddQty('${safeEscHtml(id)}', -1)" class="w-7 h-7 rounded-lg bg-white border hover:bg-gray-100 font-bold text-sm">-</button>
+                            <button type="button" onclick="changeQuickAddQty(${item.idx}, -1)" class="w-7 h-7 rounded-lg bg-gray-100 hover:bg-gray-200 font-bold text-sm">-</button>
                             <span class="w-5 text-center text-xs font-extrabold">${qty}</span>
-                            <button type="button" onclick="changeQuickAddQty('${safeEscHtml(id)}', 1)" class="w-7 h-7 rounded-lg bg-gray-900 text-white hover:bg-gray-700 font-bold text-sm">+</button>
+                            <button type="button" onclick="changeQuickAddQty(${item.idx}, 1)" class="w-7 h-7 rounded-lg bg-gray-900 text-white hover:bg-gray-700 font-bold text-sm">+</button>
                         </div>
                     </div>
                 `;
             }).join('');
         }
 
-        function changeQuickAddQty(itemId, delta) {
-            const menu = window._posMenuFallback.length ? window._posMenuFallback : (typeof menuItems !== 'undefined' ? menuItems : []);
-            const found = menu.find(m => String(m.id ?? m.name ?? m.item_name) === String(itemId));
-            if (!found) return;
+        function changeQuickAddQty(menuIdx, delta) {
+            const m = window._qaMenuList[menuIdx];
+            if (!m) return;
 
-            const cur = window._quickAddCart[itemId] || {
-                id: itemId,
-                name: found.name || found.item_name,
-                price: parseFloat(found.price || 0),
-                qty: 0
-            };
+            const name = m.name || m.item_name || m.title || 'Item';
+            const price = parseFloat(m.price || 0) || 0;
+            const cur = window._quickAddCart[menuIdx] || { idx: menuIdx, name, price, qty: 0 };
+
             cur.qty += delta;
-            if (cur.qty <= 0) delete window._quickAddCart[itemId];
-            else window._quickAddCart[itemId] = cur;
+            if (cur.qty <= 0) delete window._quickAddCart[menuIdx];
+            else window._quickAddCart[menuIdx] = cur;
 
             renderQuickAddDishes(document.getElementById('quickAddSearchInput')?.value || '');
             updateQuickAddSummary();
@@ -2186,14 +2250,22 @@
         }
 
         async function submitQuickAddItems() {
-            const tableNo = activeBillingTable || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
+            const tableNo = activeBillingTable
+                || window._lastSelectedBillingTable
+                || (typeof getActiveBillTableNo === 'function' ? getActiveBillTableNo() : '');
             const items = Object.values(window._quickAddCart || {});
+
             if (!tableNo || items.length === 0) {
                 alert("দয়া করে অন্তত একটি আইটেম সিলেক্ট করুন।");
                 return;
             }
 
             const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
+            if (!restId) return;
+
+            const btn = document.getElementById('btnSubmitQuickAdd');
+            if (btn) { btn.disabled = true; btn.innerText = 'Sending...'; }
+
             const isPack = window._quickAddAsParcel;
 
             try {
@@ -2216,16 +2288,19 @@
                             items: [{ item_name: finalName, name: finalName, qty: it.qty, price: it.price }]
                         })
                     });
-                    if (!res.ok) throw new Error('Failed to add item');
+                    if (!res.ok) throw new Error('Order API failed');
                 }
 
                 window._quickAddCart = {};
                 closeQuickAddModal();
+                activeBillingTable = tableNo;
                 await fetchLiveOrders();
                 alert(`✅ নতুন আইটেম ${tableNo}-এর বিলে যোগ হয়েছে এবং কিচেনে KOT পাঠানো হয়েছে!`);
             } catch (e) {
                 console.error('submitQuickAddItems error:', e);
                 alert(`❌ আইটেম যোগ করা যায়নি: ${e.message}`);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = 'Add & Send KOT'; }
             }
         }
 
@@ -2247,14 +2322,31 @@
             return container;
         }
 
-        
+         // ৪. Split Payment (Cash + UPI + Card)
+        // ============================================================
+        // Split Payment (সেটেল করবে না — শুধু স্প্লিট সেভ করবে ও প্রিন্টে দেখাবে)
+        // ============================================================
+        window._tableSplitPayments = window._tableSplitPayments || {};
 
+        function escSplitHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
 
-        
+        function syncSplitButtonBadge(tableNo) {
+            const btn = document.querySelector('button[onclick*="openSplitPaymentModal"]');
+            if (!btn) return;
+            const saved = window._tableSplitPayments[String(tableNo || '')];
+            if (saved && saved.label) {
+                btn.innerText = `✂️ ${saved.label}`;
+            } else {
+                btn.innerText = 'Split Pay';
+            }
+        }
 
-        
-
-        // ৪. Split Payment (Cash + UPI + Card)
         function openSplitPaymentModal() {
             const snap = typeof buildActiveBillSnapshot === 'function' ? buildActiveBillSnapshot() : null;
             if (!snap || snap.grandTotal <= 0) {
@@ -2264,72 +2356,63 @@
 
             const modal = document.getElementById('splitPaymentModal');
             if (!modal) return;
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
 
             window._splitTargetBill = snap;
+            const prev = window._tableSplitPayments[String(snap.tableNo)] || null;
 
-            const totalLabel = document.getElementById('splitTotalBillAmount') || document.getElementById('splitBillTotal');
-            if (totalLabel) totalLabel.innerText = `₹${snap.grandTotal.toFixed(2)}`;
+            const initCash = prev ? prev.cash : '';
+            const initUpi = prev ? prev.upi : snap.grandTotal.toFixed(2);
+            const initCard = prev ? prev.card : '';
 
-            const cashEl = document.getElementById('splitCashAmount') || document.getElementById('splitCashInput') || document.getElementById('splitCash');
-            const upiEl = document.getElementById('splitUpiAmount') || document.getElementById('splitUpiInput') || document.getElementById('splitUpi');
-            const cardEl = document.getElementById('splitCardAmount') || document.getElementById('splitCardInput') || document.getElementById('splitCard');
+            modal.innerHTML = `
+                <div class="bg-white rounded-3xl p-5 max-w-md w-full border shadow-2xl space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-display font-extrabold text-base text-gray-900">Split Payment</h3>
+                        <button type="button" onclick="closeSplitPaymentModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 text-gray-500 font-bold text-lg">✕</button>
+                    </div>
 
-            if (cashEl && upiEl) {
-                cashEl.value = '';
-                upiEl.value = snap.grandTotal.toFixed(2);
-                if (cardEl) cardEl.value = '';
-            } else if (!document.getElementById('dynSplitBox')) {
-                const card = modal.firstElementChild || modal;
-                const box = document.createElement('div');
-                box.id = 'dynSplitBox';
-                box.className = 'mt-3 space-y-3 text-left';
-                box.innerHTML = `
                     <div class="p-3 rounded-xl bg-gray-100 flex justify-between items-center">
-                        <span class="text-xs font-bold text-gray-600">মোট বিল (Table ${safeEscHtml(snap.tableNo)})</span>
+                        <span class="text-xs font-bold text-gray-600">মোট বিল (${escSplitHtml(String(snap.tableNo).startsWith('PARCEL') ? snap.tableNo : 'Table ' + snap.tableNo)})</span>
                         <span id="dynSplitTotal" class="text-base font-extrabold text-gray-900">₹${snap.grandTotal.toFixed(2)}</span>
                     </div>
+
                     <div class="grid grid-cols-3 gap-2">
                         <div>
                             <label class="block text-[11px] font-bold text-gray-600 mb-1">Cash (₹)</label>
-                            <input id="dynSplitCash" type="number" min="0" step="1" oninput="handleSplitCalculation('cash')" class="w-full px-2.5 py-2 border rounded-xl text-sm font-bold" placeholder="0" />
+                            <input id="dynSplitCash" type="number" min="0" step="0.01" oninput="handleSplitCalculation('cash')" value="${initCash}" class="w-full px-2.5 py-2 border rounded-xl text-sm font-bold outline-none" placeholder="0" />
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold text-gray-600 mb-1">UPI (₹)</label>
-                            <input id="dynSplitUpi" type="number" min="0" step="1" oninput="handleSplitCalculation('upi')" class="w-full px-2.5 py-2 border rounded-xl text-sm font-bold" value="${snap.grandTotal.toFixed(2)}" />
+                            <input id="dynSplitUpi" type="number" min="0" step="0.01" oninput="handleSplitCalculation('upi')" value="${initUpi}" class="w-full px-2.5 py-2 border rounded-xl text-sm font-bold outline-none" placeholder="0" />
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold text-gray-600 mb-1">Card (₹)</label>
-                            <input id="dynSplitCard" type="number" min="0" step="1" oninput="handleSplitCalculation('card')" class="w-full px-2.5 py-2 border rounded-xl text-sm font-bold" placeholder="0" />
+                            <input id="dynSplitCard" type="number" min="0" step="0.01" oninput="handleSplitCalculation('card')" value="${initCard}" class="w-full px-2.5 py-2 border rounded-xl text-sm font-bold outline-none" placeholder="0" />
                         </div>
                     </div>
-                    <div id="dynSplitStatus" class="text-xs font-bold text-emerald-700 text-center">✅ মোট টাকা মিলে গেছে</div>
-                    <button type="button" onclick="confirmSplitPayment()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">
-                        ✅ Confirm Split Payment & Print
-                    </button>
-                `;
-                card.appendChild(box);
-            } else {
-                const tEl = document.getElementById('dynSplitTotal');
-                if (tEl) tEl.innerText = `₹${snap.grandTotal.toFixed(2)}`;
-                const cEl = document.getElementById('dynSplitCash');
-                const uEl = document.getElementById('dynSplitUpi');
-                const crEl = document.getElementById('dynSplitCard');
-                if (cEl) cEl.value = '';
-                if (uEl) uEl.value = snap.grandTotal.toFixed(2);
-                if (crEl) crEl.value = '';
-            }
 
+                    <div id="dynSplitStatus" class="text-xs font-bold text-emerald-700 text-center">✅ মোট টাকা মিলে গেছে</div>
+
+                    <div class="flex items-center gap-2">
+                        ${prev ? `<button type="button" onclick="clearSplitPaymentForTable()" class="px-3.5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs">Clear</button>` : ''}
+                        <button type="button" onclick="confirmSplitPayment()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm">
+                            ✅ Apply Split (বিলে সেভ করুন)
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
             handleSplitCalculation('init');
         }
 
         function getSplitInputs() {
             return {
-                cashEl: document.getElementById('splitCashAmount') || document.getElementById('splitCashInput') || document.getElementById('splitCash') || document.getElementById('dynSplitCash'),
-                upiEl: document.getElementById('splitUpiAmount') || document.getElementById('splitUpiInput') || document.getElementById('splitUpi') || document.getElementById('dynSplitUpi'),
-                cardEl: document.getElementById('splitCardAmount') || document.getElementById('splitCardInput') || document.getElementById('splitCard') || document.getElementById('dynSplitCard'),
-                statusEl: document.getElementById('splitRemainingAmount') || document.getElementById('splitStatusText') || document.getElementById('dynSplitStatus')
+                cashEl: document.getElementById('dynSplitCash'),
+                upiEl: document.getElementById('dynSplitUpi'),
+                cardEl: document.getElementById('dynSplitCard'),
+                statusEl: document.getElementById('dynSplitStatus')
             };
         }
 
@@ -2348,15 +2431,15 @@
             if (mode === 'cash') {
                 const rem = Math.max(0, total - cash - card);
                 upi = rem;
-                upiEl.value = rem.toFixed(2);
+                upiEl.value = rem > 0 ? rem.toFixed(2) : '';
             } else if (mode === 'upi') {
                 const rem = Math.max(0, total - upi - card);
                 cash = rem;
-                cashEl.value = rem.toFixed(2);
+                cashEl.value = rem > 0 ? rem.toFixed(2) : '';
             } else if (mode === 'card') {
                 const rem = Math.max(0, total - card - cash);
                 upi = rem;
-                upiEl.value = rem.toFixed(2);
+                upiEl.value = rem > 0 ? rem.toFixed(2) : '';
             }
 
             const paid = cash + upi + card;
@@ -2370,13 +2453,24 @@
                     statusEl.innerText = `⚠️ আরও বাকি আছে: ₹${diff.toFixed(2)}`;
                     statusEl.className = 'text-xs font-bold text-amber-600 text-center';
                 } else {
-                    statusEl.innerText = `ℹ️ ফেরত (Change): ₹${Math.abs(diff).toFixed(2)}`;
+                    statusEl.innerText = `ℹ️ অতিরিক্ত / ফেরত: ₹${Math.abs(diff).toFixed(2)}`;
                     statusEl.className = 'text-xs font-bold text-blue-600 text-center';
                 }
             }
         }
 
-        async function confirmSplitPayment() {
+        function clearSplitPaymentForTable() {
+            const snap = window._splitTargetBill || (typeof buildActiveBillSnapshot === 'function' ? buildActiveBillSnapshot() : null);
+            if (snap?.tableNo) {
+                delete window._tableSplitPayments[String(snap.tableNo)];
+                syncSplitButtonBadge(snap.tableNo);
+            }
+            if (typeof selectedPaymentMode !== 'undefined') selectedPaymentMode = 'Cash';
+            if (typeof closeSplitPaymentModal === 'function') closeSplitPaymentModal();
+        }
+
+        // সেটেল করবে না — শুধু টেবিলের বিলে স্প্লিট অ্যামাউন্ট সেভ করে রাখবে
+        function confirmSplitPayment() {
             const snap = window._splitTargetBill || (typeof buildActiveBillSnapshot === 'function' ? buildActiveBillSnapshot() : null);
             if (!snap) return;
 
@@ -2392,43 +2486,55 @@
             }
 
             const parts = [];
-            if (cash > 0) parts.push(`Cash ₹${cash.toFixed(0)}`);
-            if (upi > 0) parts.push(`UPI ₹${upi.toFixed(0)}`);
-            if (card > 0) parts.push(`Card ₹${card.toFixed(0)}`);
+            if (cash > 0) parts.push(`Cash ₹${cash % 1 === 0 ? cash.toFixed(0) : cash.toFixed(2)}`);
+            if (upi > 0) parts.push(`UPI ₹${upi % 1 === 0 ? upi.toFixed(0) : upi.toFixed(2)}`);
+            if (card > 0) parts.push(`Card ₹${card % 1 === 0 ? card.toFixed(0) : card.toFixed(2)}`);
             const splitLabel = `Split (${parts.join(' + ')})`;
 
-            const restId = typeof getBillingRestId === 'function' ? getBillingRestId() : RESTAURANT_ID;
-            try {
-                const res = await fetch(`${API_BASE_URL}/api/billing/checkout`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'x-restaurant-id': restId
-                    },
-                    body: JSON.stringify({
-                        tableNo: snap.tableNo,
-                        amount: snap.grandTotal,
-                        paymentMethod: splitLabel
-                    })
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(data.error || 'Checkout failed');
+            window._tableSplitPayments[String(snap.tableNo)] = {
+                cash,
+                upi,
+                card,
+                total: snap.grandTotal,
+                label: splitLabel
+            };
 
-                if (typeof closeSplitPaymentModal === 'function') closeSplitPaymentModal();
-                if (typeof fetchLiveOrders === 'function') await fetchLiveOrders();
-                if (typeof fetchSalesHistory === 'function') await fetchSalesHistory();
-
-                if (typeof printModernReceipt === 'function') {
-                    printModernReceipt({
-                        ...snap,
-                        invoiceNo: data.invoiceId || snap.invoiceNo,
-                        paymentMode: splitLabel
-                    });
-                }
-            } catch (e) {
-                console.error('confirmSplitPayment error:', e);
-                alert(`❌ Split Payment ব্যর্থ হয়েছে: ${e.message}`);
+            if (typeof selectedPaymentMode !== 'undefined') {
+                selectedPaymentMode = splitLabel;
             }
+
+            syncSplitButtonBadge(snap.tableNo);
+            if (typeof closeSplitPaymentModal === 'function') closeSplitPaymentModal();
+
+            alert(`✅ ${splitLabel} বিলে সেভ হয়েছে!\nএখন "Print Bill" করলে রিসিটে স্প্লিট অ্যামাউন্ট আসবে, আর পরে "Settle Bill" চাপলে বিল ক্লোজ হবে।`);
+        }
+
+        // buildActiveBillSnapshot()-এ অটোমেটিক সেভ করা Split অ্যামাউন্ট জুড়ে দেবে (যাতে Print ও Settle দুটোতেই আসে)
+        if (typeof buildActiveBillSnapshot === 'function' && !buildActiveBillSnapshot._splitHooked) {
+            const _origBuildSnap = buildActiveBillSnapshot;
+            buildActiveBillSnapshot = function(...args) {
+                const snap = _origBuildSnap.apply(this, args);
+                if (snap && snap.tableNo) {
+                    const savedSplit = window._tableSplitPayments[String(snap.tableNo)];
+                    if (savedSplit && savedSplit.label) {
+                        snap.paymentMode = savedSplit.label;
+                        snap.splitDetails = savedSplit;
+                    }
+                }
+                return snap;
+            };
+            buildActiveBillSnapshot._splitHooked = true;
+        }
+
+        // টেবিল বদলালে Split বাটনের লেখা আপডেট করবে
+        if (typeof selectBillingTable === 'function' && !selectBillingTable._splitBadgeHooked) {
+            const _origSelTableForSplit = selectBillingTable;
+            selectBillingTable = function(tableNo, ...args) {
+                const r = _origSelTableForSplit.call(this, tableNo, ...args);
+                syncSplitButtonBadge(tableNo);
+                return r;
+            };
+            selectBillingTable._splitBadgeHooked = true;
         }
 
         function closeTakeawayModal() { document.getElementById('takeawayModal')?.classList.add('hidden'); document.getElementById('takeawayModal')?.classList.remove('flex'); }
@@ -2457,52 +2563,6 @@
                 alert("ব্রাউজার মেনু থেকে 'Add to Home screen' চাপুন।");
             }
         }
-    </script>
-    <script type="module">
-    import { api } from '../api.js';
-
-    const REST_ID = 'REST_তোমার_আসল_আইডি_এখানে_দাও';
-
-    async function loadBillingOrders() {
-        try {
-            const data = await api.getBillingOrders(REST_ID);
-            console.log("Billing Orders:", data);
-            
-            const container = document.getElementById('billing-orders-container');
-            if (container && data.success) {
-                container.innerHTML = '';
-                data.orders.forEach(order => {
-                    container.innerHTML += `
-                        <div class="billing-card" style="border: 1px solid #ccc; padding: 10px; margin-bottom: 10px;">
-                            <h3>Table: ${order.table_no} | Order ID: ${order.id}</h3>
-                            <p>Customer: ${order.customer_name || 'Walk-in'} | Total: ₹${order.total_amount}</p>
-                            <p>Payment Status: <strong>${order.payment_status || 'Unpaid'}</strong></p>
-                            <button onclick="checkoutOrder('${order.id}', ${order.total_amount})">Mark as Paid (Cash)</button>
-                        </div>
-                    `;
-                });
-            }
-        } catch (err) {
-            console.error("Error loading billing orders:", err.message);
-        }
-    }
-
-    window.checkoutOrder = async function(orderId, amount) {
-        try {
-            const paymentData = {
-                orderId: orderId,
-                amount: amount,
-                paymentMethod: 'Cash'
-            };
-            const res = await api.processPayment(paymentData);
-            alert("Payment processed successfully! Invoice ID: " + (res.invoiceId || 'N/A'));
-            loadBillingOrders(); // লিস্ট রিফ্রেশ করা
-        } catch (err) {
-            alert("Payment failed: " + err.message);
-        }
-    }
-
-    loadBillingOrders();
 </script>
 </body>
 </html>
