@@ -252,76 +252,83 @@
     </footer>
 
     <script>
-        const API_BASE_URL = "https://order-track-qibw.onrender.com"; // Render Live Backend URL
+       const API_BASE_URL = "https://order-track-qibw.onrender.com";
         let signupData = {};
         let currentSelectedPlan = "Professional";
 
-        // URL প্যারামিটার থেকে প্ল্যান নেওয়ার প্রিফারেন্স চেক
         window.addEventListener('DOMContentLoaded', () => {
             const urlParams = new URLSearchParams(window.location.search);
             const planParam = urlParams.get('plan');
             if (planParam) {
                 selectPlanTier(planParam);
+            } else {
+                selectPlanTier(currentSelectedPlan);
             }
         });
 
         function togglePassEye(inputId, btn) {
             const input = document.getElementById(inputId);
-            const icon = btn.querySelector('span');
+            const icon = btn?.querySelector('span');
+            if (!input) return;
             if (input.type === 'password') {
                 input.type = 'text';
-                icon.innerText = 'visibility_off';
+                if (icon) icon.innerText = 'visibility_off';
             } else {
                 input.type = 'password';
-                icon.innerText = 'visibility';
+                if (icon) icon.innerText = 'visibility';
             }
         }
 
         function goToStep(step) {
             const card = document.getElementById('signupBox');
-            if (step === 4) {
-                card.classList.remove('max-w-md');
-                card.classList.add('max-w-2xl');
-            } else {
-                card.classList.remove('max-w-2xl');
-                card.classList.add('max-w-md');
+            if (card) {
+                card.classList.toggle('max-w-2xl', step === 4);
+                card.classList.toggle('max-w-md', step !== 4);
             }
 
             ['viewStep1', 'viewStep2', 'viewStep3', 'viewStep4', 'viewStep5'].forEach((id, idx) => {
                 const el = document.getElementById(id);
-                if (idx + 1 === step) el.classList.remove('hidden');
-                else el.classList.add('hidden');
+                if (!el) return;
+                el.classList.toggle('hidden', idx + 1 !== step);
             });
         }
 
         async function handleStep1Submit(e) {
             e.preventDefault();
-            const name = document.getElementById('regRestName').value.trim();
-            const logo = document.getElementById('regRestLogo').value.trim();
-            const phone = document.getElementById('regPhone').value.trim();
-            const email = document.getElementById('regEmail').value.trim().toLowerCase();
+            const name = document.getElementById('regRestName')?.value.trim() || '';
+            const logo = document.getElementById('regRestLogo')?.value.trim() || '';
+            const phone = (document.getElementById('regPhone')?.value || '').replace(/\D/g, '').slice(-10);
+            const email = document.getElementById('regEmail')?.value.trim().toLowerCase() || '';
 
+            if (!name) {
+                alert("রেস্টুরেন্টের নাম দিন!");
+                return;
+            }
             if (!/^[6-9]\d{9}$/.test(phone)) {
                 alert("সঠিক ১০ সংখ্যার মোবাইল নম্বর দিন!");
                 return;
             }
+            if (!email || !email.includes('@')) {
+                alert("সঠিক ইমেইল অ্যাড্রেস দিন!");
+                return;
+            }
 
             const btn = document.getElementById('btnStep1');
-            btn.disabled = true;
-            btn.innerText = "Sending Verification OTP...";
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = "Sending Verification OTP...";
+            }
 
             try {
                 const res = await fetch(`${API_BASE_URL}/api/auth/send-otp`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ identifier: phone })
+                    body: JSON.stringify({ identifier: phone, phone, email })
                 });
 
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    alert(data.error || "OTP send failed.");
-                    btn.disabled = false;
-                    btn.innerText = "Verify Phone via OTP";
+                    alert(data.error || data.message || "OTP পাঠানো যায়নি।");
                     return;
                 }
 
@@ -330,84 +337,106 @@
                 signupData.phone = phone;
                 signupData.email = email;
 
-                btn.disabled = false;
-                btn.innerText = "Verify Phone via OTP";
                 goToStep(2);
-                alert("OTP sent! Dev OTP: " + (data.dev_otp || "Check console/server log"));
-
+                const otpHint = data.dev_otp || data.otp;
+                alert(otpHint ? `OTP পাঠানো হয়েছে! (OTP: ${otpHint})` : "আপনার মোবাইলে OTP পাঠানো হয়েছে।");
             } catch (err) {
-                console.error(err);
-                alert("Server connection error: " + err.message);
-                btn.disabled = false;
-                btn.innerText = "Verify Phone via OTP";
+                console.error('Step 1 OTP error:', err);
+                alert("সার্ভার কানেকশন এরর: " + err.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerText = "Verify Phone via OTP";
+                }
             }
         }
 
         async function triggerResendOtp() {
+            if (!signupData.phone) {
+                alert("আগে Step 1-এ মোবাইল নম্বর দিন।");
+                goToStep(1);
+                return;
+            }
+
             try {
                 const res = await fetch(`${API_BASE_URL}/api/auth/send-otp`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ identifier: signupData.phone })
+                    body: JSON.stringify({ identifier: signupData.phone, phone: signupData.phone, email: signupData.email })
                 });
-                const data = await res.json();
-                alert("New OTP resent. Dev OTP: " + (data.dev_otp || ""));
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert(data.error || "নতুন OTP পাঠানো যায়নি।");
+                    return;
+                }
+                const otpHint = data.dev_otp || data.otp;
+                alert(otpHint ? `নতুন OTP পাঠানো হয়েছে! (OTP: ${otpHint})` : "নতুন OTP পাঠানো হয়েছে।");
             } catch (e) {
-                alert("Failed to resend OTP.");
+                alert("OTP resend করা যায়নি।");
             }
         }
 
         async function handleStep2Otp(e) {
             e.preventDefault();
-            const otpCode = document.getElementById('inputPhoneOtp').value.trim();
+            const otpCode = (document.getElementById('inputPhoneOtp')?.value || '').trim();
 
-            if (!otpCode) {
-                alert("দয়া করে OTP কোড দিন!");
+            if (!/^\d{4,6}$/.test(otpCode)) {
+                alert("দয়া করে সঠিক সংখ্যার OTP কোড দিন!");
                 return;
             }
 
             const btn = document.getElementById('btnVerifyOtp');
-            btn.disabled = true;
-            btn.innerText = "Verifying...";
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = "Verifying...";
+            }
 
             try {
                 const res = await fetch(`${API_BASE_URL}/api/auth/verify-otp`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ identifier: signupData.phone, otpCode })
+                    body: JSON.stringify({
+                        identifier: signupData.phone,
+                        phone: signupData.phone,
+                        otpCode,
+                        otp: otpCode
+                    })
                 });
 
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    alert(data.error || "Invalid OTP code.");
-                    btn.disabled = false;
-                    btn.innerText = "Verify Code";
+                    alert(data.error || data.message || "ভুল OTP কোড।");
                     return;
                 }
 
-                btn.disabled = false;
-                btn.innerText = "Verify Code";
                 goToStep(3);
-
             } catch (err) {
-                alert("Verification error: " + err.message);
-                btn.disabled = false;
-                btn.innerText = "Verify Code";
+                alert("OTP ভেরিফিকেশন এরর: " + err.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerText = "Verify Code";
+                }
             }
         }
 
         function handleStep3Password(e) {
             e.preventDefault();
-            const pass = document.getElementById('regPass').value;
-            const confirmPass = document.getElementById('regConfirmPass').value;
-            const quickPin = document.getElementById('regQuickPin').value.trim();
+            const pass = document.getElementById('regPass')?.value || '';
+            const confirmPass = document.getElementById('regConfirmPass')?.value || '';
+            const quickPin = (document.getElementById('regQuickPin')?.value || '').trim();
 
-            if (pass !== confirmPass) {
-                alert("Password and Confirm Password do not match!");
+            const strongRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+            if (!strongRegex.test(pass)) {
+                alert("দুর্বল পাসওয়ার্ড! কমপক্ষে ৮ অক্ষর দিন এবং এর মধ্যে ১টি বড় হাতের (A-Z), ১টি ছোট হাতের (a-z), ১টি সংখ্যা (0-9) ও ১টি স্পেশাল চিহ্ন (@#$%&) থাকতে হবে। যেমন: Order@2026");
                 return;
             }
-            if (quickPin.length !== 4) {
-                alert("Quick Unlock PIN must be 4 digits!");
+            if (pass !== confirmPass) {
+                alert("Password এবং Confirm Password মিলছে না!");
+                return;
+            }
+            if (!/^\d{4}$/.test(quickPin)) {
+                alert("Quick Unlock PIN অবশ্যই ৪ সংখ্যার (0-9) হতে হবে!");
                 return;
             }
 
@@ -417,16 +446,17 @@
         }
 
         function selectPlanTier(plan) {
-            currentSelectedPlan = plan;
-            localStorage.setItem('selectedPlan', plan);
             const plans = ['Starter', 'Professional', 'Enterprise'];
+            const matched = plans.find(p => p.toLowerCase() === String(plan || '').toLowerCase()) || 'Professional';
+            currentSelectedPlan = matched;
+            localStorage.setItem('selectedPlan', matched);
 
             plans.forEach(p => {
                 const card = document.getElementById('card' + p);
                 const label = document.getElementById('label' + p);
-                if (!card) return;
+                if (!card || !label) return;
 
-                if (p === plan) {
+                if (p === matched) {
                     card.className = "border-2 border-brand-red rounded-xl p-4 space-y-2 flex flex-col justify-between bg-white shadow-md relative cursor-pointer transition-all";
                     label.className = "text-[10px] font-bold text-brand-red block text-center py-1";
                     label.innerText = "Active Choice";
@@ -441,13 +471,21 @@
         async function confirmChosenPlan() {
             signupData.plan = currentSelectedPlan;
             const btn = document.getElementById('btnCompleteReg');
-            if(btn) { btn.disabled = true; btn.innerText = "Creating Workspace..."; }
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = "Creating Workspace...";
+            }
 
             const payload = {
                 restaurantName: signupData.restaurantName,
+                restaurantLogo: signupData.restaurantLogo,
+                logo_url: signupData.restaurantLogo,
                 phone: signupData.phone,
                 email: signupData.email,
-                password: signupData.password
+                password: signupData.password,
+                quickPin: signupData.quickPin,
+                pin: signupData.quickPin,
+                plan: signupData.plan
             };
 
             try {
@@ -457,27 +495,34 @@
                     body: JSON.stringify(payload)
                 });
 
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    alert(data.error || "Registration error occurred on server.");
-                    if(btn) { btn.disabled = false; btn.innerText = "Complete Registration & Launch Admin"; }
+                    alert(data.error || data.message || "সার্ভারে রেজিস্ট্রেশন এরর হয়েছে।");
                     return;
                 }
 
-                localStorage.setItem('token', data.token);
-                localStorage.setItem('restaurantId', data.restaurantId);
+                const restId = data.restaurantId || data.restaurant_id || data.restaurant?.id;
+                if (data.token) localStorage.setItem('token', data.token);
+                if (restId) {
+                    localStorage.setItem('restaurantId', restId);
+                    sessionStorage.setItem('CV_LOGGED_REST_ID', restId);
+                }
+
                 localStorage.setItem('userPlan', signupData.plan);
                 localStorage.setItem('CV_DEVICE_REST_NAME', signupData.restaurantName);
-
+                localStorage.setItem('CV_DEVICE_REST_LOGO', signupData.restaurantLogo);
+                localStorage.setItem('CV_SAVED_EMAIL', signupData.email);
                 sessionStorage.setItem('CV_ADMIN_LOGGED', 'true');
-                sessionStorage.setItem('CV_LOGGED_REST_ID', data.restaurantId);
 
                 goToStep(5);
-
             } catch (err) {
-                console.error(err);
-                alert("Registration failed: " + err.message);
-                if(btn) { btn.disabled = false; btn.innerText = "Complete Registration & Launch Admin"; }
+                console.error('Registration error:', err);
+                alert("রেজিস্ট্রেশন ব্যর্থ হয়েছে: " + err.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerText = "Complete Registration & Launch Admin";
+                }
             }
         }
 

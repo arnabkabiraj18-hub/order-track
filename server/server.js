@@ -19,6 +19,36 @@ const path = require('path');
 
 const pool = require('./db');
 
+// ১. ডাটাবেজে দরকারি কলাম অটো তৈরি করা (এরর এড়ানোর জন্য)
+async function ensureAuthColumns() {
+    try {
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS logo_url TEXT;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS fssai_no TEXT;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS trade_license TEXT;`);
+        await pool.query(`ALTER TABLE restaurant_users ADD COLUMN IF NOT EXISTS quick_pin_hash TEXT;`);
+        console.log("✅ Auth & Restaurant columns verified.");
+    } catch (e) {
+        console.error("⚠️ Schema check warning:", e.message);
+    }
+}
+ensureAuthColumns();
+
+// ২. ফোন নম্বর (+91 সরিয়ে ১০ সংখ্যা) ও ইমেইল (ছোট হাতের) নরমালাইজ করা
+function normalizeIdentifier(raw) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (val.includes('@')) return val.toLowerCase();
+    const digits = val.replace(/\D/g, '');
+    if (digits.length >= 10) return digits.slice(-10);
+    return val.toLowerCase();
+}
+
+// ৩. Strong Password চেক (কমপক্ষে ৮ অক্ষর: ১টি বড় হাতের, ১টি ছোট হাতের, ১টি সংখ্যা, ১টি স্পেশাল ক্যারেক্টার)
+const STRONG_PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+function isStrongPassword(pass) {
+    return STRONG_PASSWORD_REGEX.test(String(pass || ''));
+}
+
 const app = express();
 app.set('trust proxy', 1);
 app.use(compression());
@@ -283,8 +313,10 @@ initOrderTrackEnterpriseDB();
 
 // ================= AUTHENTICATION & OTP APIS =================
 app.post('/api/auth/send-otp', async (req, res) => {
-    const identifier = req.body.identifier?.trim();
-    if (!identifier) return res.status(400).json({ error: "Phone number or email is required!" });
+    const identifier = normalizeIdentifier(req.body.identifier || req.body.phone || req.body.email);
+    if (!identifier) {
+        return res.status(400).json({ error: "Phone number or email is required!" });
+    }
 
     try {
         const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
@@ -297,30 +329,30 @@ app.post('/api/auth/send-otp', async (req, res) => {
             [identifier, otpCode, expiresAt]
         );
 
-        console.log(`📱 [TEST/DEV OTP] Identifier: ${identifier} -> OTP: ${otpCode}`);
+        console.log(`📱 [OTP] Identifier: ${identifier} -> OTP: ${otpCode}`);
 
-        if (process.env.SMS_API_KEY) {
+        if (process.env.SMS_API_KEY && /^\d{10}$/.test(identifier)) {
             try {
                 const axios = require('axios');
                 await axios.get('https://www.fast2sms.com/dev/bulkV2', {
-                   params: {
-                   route: 'q',
-                   message: `Your OrderSync OTP is ${otpCode}. Valid for 10 minutes.`,
-                   language: 'english',
-                   flash: 0,
-                   numbers: identifier
-                },
-                headers: {
-                  'authorization': process.env.SMS_API_KEY,
-                  'accept': 'application/json'
-                }
-            });
+                    params: {
+                        route: 'q',
+                        message: `Your OrderSync OTP is ${otpCode}. Valid for 10 minutes.`,
+                        language: 'english',
+                        flash: 0,
+                        numbers: identifier
+                    },
+                    headers: {
+                        'authorization': process.env.SMS_API_KEY,
+                        'accept': 'application/json'
+                    }
+                });
                 console.log(`📱 SMS Sent successfully to ${identifier}`);
             } catch (smsErr) {
-                console.error('❌ Fast2SMS Actual Error:', smsErr.response?.data || smsErr.message);
+                console.error('❌ Fast2SMS Error:', smsErr.response?.data || smsErr.message);
             }
         }
-        
+
         res.json({ success: true, message: "OTP sent successfully.", dev_otp: otpCode });
     } catch (err) {
         console.error("❌ Send OTP Error:", err.message);
@@ -329,8 +361,8 @@ app.post('/api/auth/send-otp', async (req, res) => {
 });
 
 app.post('/api/auth/verify-otp', async (req, res) => {
-    const identifier = req.body.identifier?.trim();
-    const otpCode = req.body.otpCode?.trim();
+    const identifier = normalizeIdentifier(req.body.identifier || req.body.phone || req.body.email);
+    const otpCode = String(req.body.otpCode || req.body.otp || '').trim();
 
     if (!identifier || !otpCode) {
         return res.status(400).json({ error: "Identifier and OTP code are required!" });
@@ -338,11 +370,17 @@ app.post('/api/auth/verify-otp', async (req, res) => {
 
     try {
         const result = await pool.query("SELECT * FROM phone_otps WHERE identifier = $1", [identifier]);
-        if (result.rows.length === 0) return res.status(400).json({ error: "OTP not requested or expired!" });
+        if (result.rows.length === 0) {
+            return res.status(400).json({ error: "OTP not requested or expired!" });
+        }
 
         const record = result.rows[0];
-        if (new Date() > new Date(record.expires_at)) return res.status(400).json({ error: "OTP has expired!" });
-        if (record.otp_code !== otpCode) return res.status(400).json({ error: "Incorrect OTP code!" });
+        if (new Date() > new Date(record.expires_at)) {
+            return res.status(400).json({ error: "OTP has expired!" });
+        }
+        if (String(record.otp_code).trim() !== otpCode) {
+            return res.status(400).json({ error: "Incorrect OTP code!" });
+        }
 
         await pool.query("UPDATE phone_otps SET verified = TRUE WHERE identifier = $1", [identifier]);
         res.json({ success: true, message: "OTP verified successfully!" });
@@ -438,12 +476,28 @@ app.get('/api/admin/stats', verifySuperAdmin, async (req, res) => {
 // ================= AUTHENTICATION LOGIN & REGISTER =================
 app.post('/api/auth/register', async (req, res) => {
     const restaurantName = req.body.restaurantName?.trim();
-    const phone = req.body.phone?.trim();
-    const email = req.body.email?.trim().toLowerCase();
+    const logoUrl = (req.body.restaurantLogo || req.body.logo_url || '').trim();
+    const phone = normalizeIdentifier(req.body.phone);
+    const email = normalizeIdentifier(req.body.email);
     const password = req.body.password;
+    const quickPin = String(req.body.quickPin || req.body.pin || '').trim();
+
+    const allowedPlans = ['Starter', 'Professional', 'Enterprise', 'Basic'];
+    const rawPlan = String(req.body.plan || 'Professional').trim();
+    const assignedPlan = allowedPlans.find(p => p.toLowerCase() === rawPlan.toLowerCase()) || 'Professional';
 
     if (!restaurantName || !phone || !email || !password) {
-        return res.status(400).json({ error: "All fields are required!" });
+        return res.status(400).json({ error: "All required fields must be filled!" });
+    }
+
+    if (!isStrongPassword(password)) {
+        return res.status(400).json({
+            error: "Password must be at least 8 characters and include uppercase, lowercase, number, and special character (@$!%*?&#)."
+        });
+    }
+
+    if (!/^\d{4}$/.test(quickPin)) {
+        return res.status(400).json({ error: "Quick Unlock PIN must be exactly 4 digits (0-9)!" });
     }
 
     const client = await pool.connect();
@@ -451,7 +505,7 @@ app.post('/api/auth/register', async (req, res) => {
         await client.query('BEGIN');
 
         const existingCheck = await client.query(
-            "SELECT id FROM restaurants WHERE phone = $1 OR email = $2", 
+            "SELECT id FROM restaurants WHERE phone = $1 OR LOWER(email) = $2",
             [phone, email]
         );
         if (existingCheck.rows.length > 0) {
@@ -468,18 +522,19 @@ app.post('/api/auth/register', async (req, res) => {
         const restaurantId = 'REST_' + Date.now().toString(36);
         const salt = await bcrypt.genSalt(10);
         const passwordHash = await bcrypt.hash(password, salt);
+        const quickPinHash = await bcrypt.hash(quickPin, salt);
         const trialExpiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
 
         await client.query(
-            `INSERT INTO restaurants (id, name, phone, email, subscription_status, assigned_plan, plan_expires_at)
-             VALUES ($1, $2, $3, $4, 'ACTIVE', 'Basic', $5)`,
-            [restaurantId, restaurantName, phone, email, trialExpiresAt]
+            `INSERT INTO restaurants (id, name, logo_url, phone, email, subscription_status, assigned_plan, plan_expires_at)
+             VALUES ($1, $2, $3, $4, $5, 'ACTIVE', $6, $7)`,
+            [restaurantId, restaurantName, logoUrl || null, phone, email, assignedPlan, trialExpiresAt]
         );
 
         await client.query(
-            `INSERT INTO restaurant_users (restaurant_id, email, phone, password_hash, role)
-             VALUES ($1, $2, $3, $4, 'MasterAdmin')`,
-            [restaurantId, email, phone, passwordHash]
+            `INSERT INTO restaurant_users (restaurant_id, email, phone, password_hash, quick_pin_hash, role)
+             VALUES ($1, $2, $3, $4, $5, 'MasterAdmin')`,
+            [restaurantId, email, phone, passwordHash, quickPinHash]
         );
 
         await client.query("DELETE FROM phone_otps WHERE identifier = $1", [phone]);
@@ -488,12 +543,23 @@ app.post('/api/auth/register', async (req, res) => {
         const token = jwt.sign(
             { email, restaurantId, role: 'MasterAdmin' },
             process.env.JWT_SECRET,
-            { expiresIn: '30d' }
+            { expiresIn: '15d' }
         );
 
-        res.status(201).json({ success: true, token, restaurantId, message: "Registration successful!" });
+        res.status(201).json({
+            success: true,
+            token,
+            restaurantId,
+            restaurantName,
+            logoUrl,
+            plan: assignedPlan,
+            subscriptionStatus: 'ACTIVE',
+            planExpiresAt: trialExpiresAt,
+            message: "Registration successful!"
+        });
     } catch (err) {
         await client.query('ROLLBACK');
+        console.error("❌ Register Error:", err.message);
         res.status(500).json({ error: "Registration error: " + err.message });
     } finally {
         client.release();
@@ -501,16 +567,19 @@ app.post('/api/auth/register', async (req, res) => {
 });
 
 app.post('/api/auth/login', async (req, res) => {
-    const identifier = req.body.identifier?.trim();
+    const identifier = normalizeIdentifier(req.body.identifier || req.body.email || req.body.phone);
     const password = req.body.password;
 
     if (!identifier || !password) {
-        return res.status(400).json({ error: "Identifier and password are required!" });
+        return res.status(400).json({ error: "Email/Phone and password are required!" });
     }
 
     try {
         const userRes = await pool.query(
-            "SELECT * FROM restaurant_users WHERE email = $1 OR phone = $1", 
+            `SELECT u.*, r.name AS restaurant_name, r.logo_url, r.assigned_plan, r.subscription_status, r.plan_expires_at
+             FROM restaurant_users u
+             LEFT JOIN restaurants r ON r.id = u.restaurant_id
+             WHERE LOWER(u.email) = $1 OR RIGHT(REGEXP_REPLACE(COALESCE(u.phone, ''), '\\D', '', 'g'), 10) = $1`,
             [identifier]
         );
 
@@ -520,17 +589,94 @@ app.post('/api/auth/login', async (req, res) => {
 
         const user = userRes.rows[0];
         const isMatch = await bcrypt.compare(password, user.password_hash);
-        if (!isMatch) return res.status(400).json({ error: "Incorrect password!" });
+        if (!isMatch) {
+            return res.status(400).json({ error: "Incorrect password!" });
+        }
 
         const token = jwt.sign(
             { email: user.email, restaurantId: user.restaurant_id, role: user.role },
             process.env.JWT_SECRET,
-            { expiresIn: '24h' }
+            { expiresIn: '15d' }
         );
 
-        res.json({ success: true, token, restaurantId: user.restaurant_id, role: user.role });
+        res.json({
+            success: true,
+            token,
+            restaurantId: user.restaurant_id,
+            role: user.role,
+            restaurantName: user.restaurant_name || '',
+            logoUrl: user.logo_url || '',
+            plan: user.assigned_plan || 'Professional',
+            subscriptionStatus: user.subscription_status || 'ACTIVE',
+            planExpiresAt: user.plan_expires_at || null
+        });
     } catch (err) {
+        console.error("❌ Login Error:", err.message);
         res.status(500).json({ error: "Login error encountered." });
+    }
+});
+
+// ৪ সংখ্যার Quick PIN দিয়ে লগইন / আনলক রাউট
+app.post('/api/auth/pin-login', async (req, res) => {
+    const identifier = normalizeIdentifier(req.body.identifier || req.body.email || req.body.phone);
+    const restaurantId = String(req.body.restaurantId || '').trim();
+    const pin = String(req.body.pin || req.body.quickPin || '').trim();
+
+    if ((!identifier && !restaurantId) || !/^\d{4}$/.test(pin)) {
+        return res.status(400).json({ error: "Valid account and 4-digit PIN are required!" });
+    }
+
+    try {
+        const userRes = restaurantId
+            ? await pool.query(
+                `SELECT u.*, r.name AS restaurant_name, r.logo_url, r.assigned_plan, r.subscription_status, r.plan_expires_at
+                 FROM restaurant_users u
+                 LEFT JOIN restaurants r ON r.id = u.restaurant_id
+                 WHERE u.restaurant_id = $1 AND u.role = 'MasterAdmin' LIMIT 1`,
+                [restaurantId]
+            )
+            : await pool.query(
+                `SELECT u.*, r.name AS restaurant_name, r.logo_url, r.assigned_plan, r.subscription_status, r.plan_expires_at
+                 FROM restaurant_users u
+                 LEFT JOIN restaurants r ON r.id = u.restaurant_id
+                 WHERE LOWER(u.email) = $1 OR RIGHT(REGEXP_REPLACE(COALESCE(u.phone, ''), '\\D', '', 'g'), 10) = $1 LIMIT 1`,
+                [identifier]
+            );
+
+        if (userRes.rows.length === 0) {
+            return res.status(400).json({ error: "Account not found!" });
+        }
+
+        const user = userRes.rows[0];
+        if (!user.quick_pin_hash) {
+            return res.status(400).json({ error: "Quick PIN is not set for this account. Please login with password." });
+        }
+
+        const isPinValid = await bcrypt.compare(pin, user.quick_pin_hash);
+        if (!isPinValid) {
+            return res.status(400).json({ error: "Incorrect 4-digit PIN!" });
+        }
+
+        const token = jwt.sign(
+            { email: user.email, restaurantId: user.restaurant_id, role: user.role },
+            process.env.JWT_SECRET,
+            { expiresIn: '15d' }
+        );
+
+        res.json({
+            success: true,
+            token,
+            restaurantId: user.restaurant_id,
+            role: user.role,
+            restaurantName: user.restaurant_name || '',
+            logoUrl: user.logo_url || '',
+            plan: user.assigned_plan || 'Professional',
+            subscriptionStatus: user.subscription_status || 'ACTIVE',
+            planExpiresAt: user.plan_expires_at || null
+        });
+    } catch (err) {
+        console.error("❌ PIN Login Error:", err.message);
+        res.status(500).json({ error: "PIN verification failed." });
     }
 });
 
