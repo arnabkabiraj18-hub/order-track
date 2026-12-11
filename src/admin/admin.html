@@ -535,6 +535,7 @@
                     <p class="text-xs text-on-surface-variant font-medium">Manage active Waiter, Kitchen, and Billing tablets with strict 6-digit staff PIN security.</p>
                 </div>
 
+                <!-- 6-DIGIT STAFF PIN BOX -->
                 <div class="bg-surface-container-lowest p-6 rounded-3xl border-2 border-secondary/30 shadow-sm space-y-4">
                     <div class="flex justify-between items-center border-b pb-2">
                         <div>
@@ -546,59 +547,16 @@
                         <span class="text-[10px] font-bold text-secondary bg-secondary/10 px-2.5 py-1 rounded-full border border-secondary/20">Active Passcode Guard</span>
                     </div>
 
-                    <div class="flex items-center justify-between pt-2">
-                    <div>
-                        <h3 class="font-display font-bold text-sm text-on-surface">Live Logged-In Devices</h3>
-                        <p class="text-[11px] text-on-surface-variant">Ojana kono device dekhle sathe sathe Delete kore logout kore din</p>
-                    </div>
-                    <button type="button" onclick="loadStaffDevices()" class="px-3.5 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-xs font-bold flex items-center gap-1.5">
-                        <span class="material-symbols-outlined text-sm">refresh</span> Refresh List
-                    </button>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <!-- Waiter Pool -->
-                    <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm space-y-3">
-                        <div class="flex justify-between items-center border-b pb-3">
-                            <div>
-                                <h3 class="font-display font-bold text-base text-primary">Waiter Devices Pool</h3>
-                                <span class="text-xs text-on-surface-variant font-medium">Allowed up to 15 devices</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                        <div>
+                            <label class="block font-bold mb-1">Kitchen Display PIN (6 Digits):</label>
+                            <div class="relative flex items-center">
+                                <input type="password" id="settingsKitchenPin" maxlength="6" minlength="6" placeholder="123456" class="w-full px-3.5 py-2.5 bg-surface-bright border border-outline-variant rounded-xl outline-none font-bold tracking-widest text-sm">
+                                <button type="button" onclick="togglePinVisibility('settingsKitchenPin', this)" class="absolute right-3 text-gray-500 hover:text-black">
+                                    <span class="material-symbols-outlined text-lg">visibility</span>
+                                </button>
                             </div>
-                            <span id="waiterSlotCountBadge" class="px-3 py-1 bg-secondary/10 text-secondary text-xs font-bold rounded-xl border border-secondary/20">0 / 15</span>
                         </div>
-                        <div id="waiterDevicesList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
-                            <p class="text-gray-400 text-xs text-center py-6">Kono Waiter device login nei</p>
-                        </div>
-                    </div>
-
-                    <!-- Kitchen Pool -->
-                    <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm space-y-3">
-                        <div class="flex justify-between items-center border-b pb-3">
-                            <div>
-                                <h3 class="font-display font-bold text-base text-amber-700">Kitchen Screens (KDS)</h3>
-                                <span class="text-xs text-on-surface-variant font-medium">Allowed up to 4 screens</span>
-                            </div>
-                            <span id="kitchenSlotCountBadge" class="px-3 py-1 bg-amber-50 text-amber-800 text-xs font-bold rounded-xl border border-amber-200">0 / 4</span>
-                        </div>
-                        <div id="kitchenDevicesList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
-                            <p class="text-gray-400 text-xs text-center py-6">Kono Kitchen screen login nei</p>
-                        </div>
-                    </div>
-
-                    <!-- Billing Pool -->
-                    <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm space-y-3">
-                        <div class="flex justify-between items-center border-b pb-3">
-                            <div>
-                                <h3 class="font-display font-bold text-base text-secondary">Billing Counter POS</h3>
-                                <span class="text-xs text-on-surface-variant font-medium">Allowed up to 2 terminals</span>
-                            </div>
-                            <span id="billingSlotCountBadge" class="px-3 py-1 bg-secondary/10 text-secondary text-xs font-bold rounded-xl border border-secondary/20">0 / 2</span>
-                        </div>
-                        <div id="billingDevicesList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
-                            <p class="text-gray-400 text-xs text-center py-6">Kono Billing counter login nei</p>
-                        </div>
-                    </div>
-                </div>
 
                         <div>
                             <label class="block font-bold mb-1">Waiter Desk PIN (6 Digits):</label>
@@ -628,38 +586,59 @@
                     </div>
                 </div>
 
+                <!-- LIVE LOGGED-IN DEVICES HEADER -->
+                <div class="flex items-center justify-between pt-2">
+                    <div>
+                        <h3 class="font-display font-bold text-sm text-on-surface">Live Logged-In Devices</h3>
+                        <p class="text-[11px] text-on-surface-variant">অজানা কোনো ডিভাইস দেখলে সাথে সাথে Delete করে লগআউট করে দিন</p>
+                    </div>
+                    <button type="button" onclick="loadStaffDevices()" class="px-3.5 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-xs font-bold flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-sm">refresh</span> Refresh List
+                    </button>
+                </div>
+
+                <!-- LIVE 3 DEVICE POOLS -->
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div class="bg-surface-container-lowest p-6 rounded-3xl border border-surface-container-highest shadow-sm space-y-4">
+                    <!-- Waiter Pool -->
+                    <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm space-y-3">
                         <div class="flex justify-between items-center border-b pb-3">
                             <div>
                                 <h3 class="font-display font-bold text-base text-primary">Waiter Devices Pool</h3>
                                 <span class="text-xs text-on-surface-variant font-medium">Allowed up to 15 devices</span>
                             </div>
-                            <span id="waiterSlotCountBadge" class="px-3 py-1 bg-secondary/10 text-secondary text-xs font-bold rounded-xl border border-secondary/20">Protected</span>
+                            <span id="waiterSlotCountBadge" class="px-3 py-1 bg-gray-100 text-gray-600 text-xs font-bold rounded-xl border border-gray-200">0 / 15</span>
                         </div>
-                        <p class="text-gray-500 text-xs">PIN validation active on all waiter logins.</p>
+                        <div id="waiterDevicesList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                            <p class="text-gray-400 text-xs text-center py-6">কোনো Waiter ডিভাইস লগইন নেই</p>
+                        </div>
                     </div>
 
-                    <div class="bg-surface-container-lowest p-6 rounded-3xl border border-surface-container-highest shadow-sm space-y-4">
+                    <!-- Kitchen Pool -->
+                    <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm space-y-3">
                         <div class="flex justify-between items-center border-b pb-3">
                             <div>
                                 <h3 class="font-display font-bold text-base text-amber-700">Kitchen Screens (KDS)</h3>
                                 <span class="text-xs text-on-surface-variant font-medium">Allowed up to 4 screens</span>
                             </div>
-                            <span id="kitchenSlotCountBadge" class="px-3 py-1 bg-primary/10 text-primary text-xs font-bold rounded-xl border border-primary/20">Protected</span>
+                            <span id="kitchenSlotCountBadge" class="px-3 py-1 bg-gray-100 text-gray-600 text-xs font-bold rounded-xl border border-gray-200">0 / 4</span>
                         </div>
-                        <p class="text-gray-500 text-xs">PIN validation active on all KDS logins.</p>
+                        <div id="kitchenDevicesList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                            <p class="text-gray-400 text-xs text-center py-6">কোনো Kitchen স্ক্রিন লগইন নেই</p>
+                        </div>
                     </div>
 
-                    <div class="bg-surface-container-lowest p-6 rounded-3xl border border-surface-container-highest shadow-sm space-y-4">
+                    <!-- Billing Pool -->
+                    <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm space-y-3">
                         <div class="flex justify-between items-center border-b pb-3">
                             <div>
                                 <h3 class="font-display font-bold text-base text-secondary">Billing Counter POS</h3>
                                 <span class="text-xs text-on-surface-variant font-medium">Allowed up to 2 terminals</span>
                             </div>
-                            <span class="px-3 py-1 bg-secondary/10 text-secondary text-xs font-bold rounded-xl border border-secondary/20">Authorized</span>
+                            <span id="billingSlotCountBadge" class="px-3 py-1 bg-gray-100 text-gray-600 text-xs font-bold rounded-xl border border-gray-200">0 / 2</span>
                         </div>
-                        <p class="text-gray-500 text-xs">PIN validation active on Billing POS logins.</p>
+                        <div id="billingDevicesList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                            <p class="text-gray-400 text-xs text-center py-6">কোনো Billing কাউন্টার লগইন নেই</p>
+                        </div>
                     </div>
                 </div>
             </div>
