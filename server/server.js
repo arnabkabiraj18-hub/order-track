@@ -35,6 +35,21 @@ async function ensureAuthColumns() {
         await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS address TEXT;`);
         await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS upi_id TEXT;`);
         await pool.query(`ALTER TABLE restaurant_users ADD COLUMN IF NOT EXISTS quick_pin_hash TEXT;`);
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS staff_device_sessions (
+                id SERIAL PRIMARY KEY,
+                restaurant_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                device_id TEXT NOT NULL,
+                session_token TEXT NOT NULL UNIQUE,
+                device_name TEXT,
+                staff_name TEXT,
+                ip_address TEXT,
+                logged_in_at TIMESTAMPTZ DEFAULT NOW(),
+                last_active_at TIMESTAMPTZ DEFAULT NOW(),
+                UNIQUE (restaurant_id, role, device_id)
+            );
+        `);
         console.log("✅ Auth & Restaurant Settings columns verified.");
     } catch (e) {
         console.error("⚠️ Schema check warning:", e.message);
@@ -560,6 +575,133 @@ app.get('/api/restaurant/settings', async (req, res) => {
     } catch (err) {
         console.error("❌ Fetch Settings Error:", err.message);
         res.status(500).json({ error: "সেটিংস লোড করতে সমস্যা হয়েছে।" });
+    }
+});
+
+// 1. Waiter / Kitchen / Billing login hole device session save kora
+app.post('/api/staff/devices/register', async (req, res) => {
+    const restId = String(req.headers['x-restaurant-id'] || req.body.restaurantId || '').trim();
+    const role = String(req.body.role || '').trim().toLowerCase();
+    const deviceId = String(req.body.deviceId || '').trim();
+    const deviceName = String(req.body.deviceName || 'Unknown Device').trim().slice(0, 120);
+    const staffName = String(req.body.staffName || '').trim().slice(0, 80);
+
+    if (!restId || !['waiter', 'kitchen', 'billing'].includes(role) || !deviceId) {
+        return res.status(400).json({ error: "Valid restaurantId, role (waiter/kitchen/billing) ar deviceId dorkar!" });
+    }
+
+    try {
+        const sessionToken = require('crypto').randomBytes(16).toString('hex');
+        const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '')
+            .split(',')[0]
+            .trim()
+            .slice(0, 60);
+
+        const result = await pool.query(
+            `INSERT INTO staff_device_sessions
+                (restaurant_id, role, device_id, session_token, device_name, staff_name, ip_address, logged_in_at, last_active_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+             ON CONFLICT (restaurant_id, role, device_id)
+             DO UPDATE SET
+                session_token = EXCLUDED.session_token,
+                device_name = EXCLUDED.device_name,
+                staff_name = COALESCE(NULLIF(EXCLUDED.staff_name, ''), staff_device_sessions.staff_name),
+                ip_address = EXCLUDED.ip_address,
+                logged_in_at = NOW(),
+                last_active_at = NOW()
+             RETURNING id, role, device_name, staff_name, session_token, logged_in_at`,
+            [restId, role, deviceId, sessionToken, deviceName, staffName || null, ip || null]
+        );
+
+        res.json({ success: true, session: result.rows[0] });
+    } catch (err) {
+        console.error("❌ Register Staff Device Error:", err.message);
+        res.status(500).json({ error: "Device register kora jayni." });
+    }
+});
+
+// 2. Admin Panel-er jonne: Waiter, Kitchen ar Billing-e kotojon login ache tar full list + count
+app.get('/api/staff/devices', async (req, res) => {
+    const restId = String(req.headers['x-restaurant-id'] || req.query.restaurantId || '').trim();
+    if (!restId) {
+        return res.status(400).json({ error: "Restaurant ID pawa jayni!" });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT id, role, device_id, device_name, staff_name, ip_address, logged_in_at, last_active_at
+             FROM staff_device_sessions
+             WHERE restaurant_id = $1
+             ORDER BY last_active_at DESC`,
+            [restId]
+        );
+
+        const devices = result.rows;
+        const counts = {
+            waiter: devices.filter(d => d.role === 'waiter').length,
+            kitchen: devices.filter(d => d.role === 'kitchen').length,
+            billing: devices.filter(d => d.role === 'billing').length,
+            total: devices.length
+        };
+
+        res.json({ success: true, counts, devices });
+    } catch (err) {
+        console.error("❌ Fetch Staff Devices Error:", err.message);
+        res.status(500).json({ error: "Device list load hoyni." });
+    }
+});
+
+// 3. Waiter / Kitchen / Billing page check korbe: Admin ki ei device-ta delete kore diyeche?
+app.get('/api/staff/devices/verify', async (req, res) => {
+    const restId = String(req.headers['x-restaurant-id'] || req.query.restaurantId || '').trim();
+    const sessionToken = String(req.query.sessionToken || '').trim();
+    const role = String(req.query.role || '').trim().toLowerCase();
+
+    if (!restId || !sessionToken) {
+        return res.json({ active: false });
+    }
+
+    try {
+        const result = await pool.query(
+            `UPDATE staff_device_sessions
+             SET last_active_at = NOW()
+             WHERE restaurant_id = $1 AND session_token = $2 AND ($3 = '' OR role = $3)
+             RETURNING id`,
+            [restId, sessionToken, role]
+        );
+
+        res.json({ active: result.rows.length > 0 });
+    } catch (err) {
+        console.error("❌ Verify Staff Device Error:", err.message);
+        res.status(500).json({ active: true });
+    }
+});
+
+// 4. Admin panel theke kono ekta ojana device delete / force-logout kora
+app.delete('/api/staff/devices/:id', async (req, res) => {
+    const restId = String(req.headers['x-restaurant-id'] || req.query.restaurantId || '').trim();
+    const sessionId = parseInt(req.params.id, 10);
+
+    if (!restId || isNaN(sessionId)) {
+        return res.status(400).json({ error: "Valid Restaurant ID ar Device Session ID dorkar!" });
+    }
+
+    try {
+        const result = await pool.query(
+            `DELETE FROM staff_device_sessions
+             WHERE id = $1 AND restaurant_id = $2
+             RETURNING id, role, device_name`,
+            [sessionId, restId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: "Device session khuje pawa jayni." });
+        }
+
+        res.json({ success: true, message: "Device login delete kora hoyeche!", removed: result.rows[0] });
+    } catch (err) {
+        console.error("❌ Delete Staff Device Error:", err.message);
+        res.status(500).json({ error: "Device delete kora jayni." });
     }
 });
 
