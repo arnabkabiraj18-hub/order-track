@@ -546,16 +546,59 @@
                         <span class="text-[10px] font-bold text-secondary bg-secondary/10 px-2.5 py-1 rounded-full border border-secondary/20">Active Passcode Guard</span>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                        <div>
-                            <label class="block font-bold mb-1">Kitchen Display PIN (6 Digits):</label>
-                            <div class="relative flex items-center">
-                                <input type="password" id="settingsKitchenPin" maxlength="6" minlength="6" placeholder="123456" class="w-full px-3.5 py-2.5 bg-surface-bright border border-outline-variant rounded-xl outline-none font-bold tracking-widest text-sm">
-                                <button type="button" onclick="togglePinVisibility('settingsKitchenPin', this)" class="absolute right-3 text-gray-500 hover:text-black">
-                                    <span class="material-symbols-outlined text-lg">visibility</span>
-                                </button>
+                    <div class="flex items-center justify-between pt-2">
+                    <div>
+                        <h3 class="font-display font-bold text-sm text-on-surface">Live Logged-In Devices</h3>
+                        <p class="text-[11px] text-on-surface-variant">Ojana kono device dekhle sathe sathe Delete kore logout kore din</p>
+                    </div>
+                    <button type="button" onclick="loadStaffDevices()" class="px-3.5 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-xs font-bold flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-sm">refresh</span> Refresh List
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Waiter Pool -->
+                    <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm space-y-3">
+                        <div class="flex justify-between items-center border-b pb-3">
+                            <div>
+                                <h3 class="font-display font-bold text-base text-primary">Waiter Devices Pool</h3>
+                                <span class="text-xs text-on-surface-variant font-medium">Allowed up to 15 devices</span>
                             </div>
+                            <span id="waiterSlotCountBadge" class="px-3 py-1 bg-secondary/10 text-secondary text-xs font-bold rounded-xl border border-secondary/20">0 / 15</span>
                         </div>
+                        <div id="waiterDevicesList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                            <p class="text-gray-400 text-xs text-center py-6">Kono Waiter device login nei</p>
+                        </div>
+                    </div>
+
+                    <!-- Kitchen Pool -->
+                    <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm space-y-3">
+                        <div class="flex justify-between items-center border-b pb-3">
+                            <div>
+                                <h3 class="font-display font-bold text-base text-amber-700">Kitchen Screens (KDS)</h3>
+                                <span class="text-xs text-on-surface-variant font-medium">Allowed up to 4 screens</span>
+                            </div>
+                            <span id="kitchenSlotCountBadge" class="px-3 py-1 bg-amber-50 text-amber-800 text-xs font-bold rounded-xl border border-amber-200">0 / 4</span>
+                        </div>
+                        <div id="kitchenDevicesList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                            <p class="text-gray-400 text-xs text-center py-6">Kono Kitchen screen login nei</p>
+                        </div>
+                    </div>
+
+                    <!-- Billing Pool -->
+                    <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm space-y-3">
+                        <div class="flex justify-between items-center border-b pb-3">
+                            <div>
+                                <h3 class="font-display font-bold text-base text-secondary">Billing Counter POS</h3>
+                                <span class="text-xs text-on-surface-variant font-medium">Allowed up to 2 terminals</span>
+                            </div>
+                            <span id="billingSlotCountBadge" class="px-3 py-1 bg-secondary/10 text-secondary text-xs font-bold rounded-xl border border-secondary/20">0 / 2</span>
+                        </div>
+                        <div id="billingDevicesList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                            <p class="text-gray-400 text-xs text-center py-6">Kono Billing counter login nei</p>
+                        </div>
+                    </div>
+                </div>
 
                         <div>
                             <label class="block font-bold mb-1">Waiter Desk PIN (6 Digits):</label>
@@ -3234,6 +3277,145 @@ window.renderTablesGrid = function(tablesData) {
         originalRenderTablesGrid(tablesData);
     }
 };
+
+// ============================================================
+        // Staff Device Pools: Live Login Count + Delete / Force Logout
+        // ============================================================
+        function escDevHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function formatDeviceTime(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            if (isNaN(d.getTime())) return '';
+            return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+        }
+
+        function renderRoleDeviceCards(containerId, badgeId, devices, maxAllowed, emptyText) {
+            const container = document.getElementById(containerId);
+            const badge = document.getElementById(badgeId);
+
+            if (badge) {
+                badge.innerText = `${devices.length} / ${maxAllowed} Active`;
+                if (devices.length >= maxAllowed) {
+                    badge.className = 'px-3 py-1 bg-red-50 text-red-700 text-xs font-bold rounded-xl border border-red-200';
+                } else if (devices.length > 0) {
+                    badge.className = 'px-3 py-1 bg-emerald-50 text-emerald-800 text-xs font-bold rounded-xl border border-emerald-200';
+                } else {
+                    badge.className = 'px-3 py-1 bg-gray-100 text-gray-600 text-xs font-bold rounded-xl border border-gray-200';
+                }
+            }
+
+            if (!container) return;
+
+            if (devices.length === 0) {
+                container.innerHTML = `<p class="text-gray-400 text-xs text-center py-6">${emptyText}</p>`;
+                return;
+            }
+
+            container.innerHTML = devices.map(dev => {
+                const label = dev.staff_name
+                    ? `${dev.staff_name} (${dev.device_name || 'Device'})`
+                    : (dev.device_name || 'Unknown Device');
+                const loginTime = formatDeviceTime(dev.logged_in_at);
+                const lastSeen = formatDeviceTime(dev.last_active_at);
+
+                return `
+                    <div class="p-3 rounded-2xl bg-surface-container-low border border-surface-container-highest flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                                <p class="text-xs font-bold text-on-surface truncate" title="${escDevHtml(label)}">${escDevHtml(label)}</p>
+                            </div>
+                            <p class="text-[10px] text-on-surface-variant mt-0.5 truncate">
+                                Login: ${escDevHtml(loginTime)}${lastSeen ? ` • Active: ${escDevHtml(lastSeen)}` : ''}${dev.ip_address ? ` • IP: ${escDevHtml(dev.ip_address)}` : ''}
+                            </p>
+                        </div>
+                        <button type="button"
+                                onclick="deleteStaffDevice(${dev.id}, '${escDevHtml(label).replace(/'/g, "\\'")}')"
+                                class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 text-[11px] font-bold shrink-0 transition-all">
+                            Delete
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function loadStaffDevices(silent = false) {
+            const restId = typeof getAdminRestId === 'function'
+                ? getAdminRestId()
+                : (sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || localStorage.getItem('CV_DEVICE_REST_ID') || '');
+            const apiBase = typeof getAdminApiBase === 'function'
+                ? getAdminApiBase()
+                : "https://order-track-qibw.onrender.com";
+
+            if (!restId) return;
+
+            try {
+                const res = await fetch(`${apiBase}/api/staff/devices`, {
+                    headers: { 'x-restaurant-id': restId }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) return;
+
+                const all = Array.isArray(data.devices) ? data.devices : [];
+                renderRoleDeviceCards('waiterDevicesList', 'waiterSlotCountBadge', all.filter(d => d.role === 'waiter'), 15, 'Kono Waiter device login nei');
+                renderRoleDeviceCards('kitchenDevicesList', 'kitchenSlotCountBadge', all.filter(d => d.role === 'kitchen'), 4, 'Kono Kitchen screen login nei');
+                renderRoleDeviceCards('billingDevicesList', 'billingSlotCountBadge', all.filter(d => d.role === 'billing'), 2, 'Kono Billing counter login nei');
+            } catch (err) {
+                if (!silent) console.error('loadStaffDevices error:', err);
+            }
+        }
+
+        async function deleteStaffDevice(sessionId, label) {
+            if (!confirm(`"${label}"-ke logout kore delete korben? Ei device-e sathe sathe lock screen chole asbe.`)) {
+                return;
+            }
+
+            const restId = typeof getAdminRestId === 'function'
+                ? getAdminRestId()
+                : (sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || localStorage.getItem('CV_DEVICE_REST_ID') || '');
+            const apiBase = typeof getAdminApiBase === 'function'
+                ? getAdminApiBase()
+                : "https://order-track-qibw.onrender.com";
+
+            try {
+                const res = await fetch(`${apiBase}/api/staff/devices/${sessionId}`, {
+                    method: 'DELETE',
+                    headers: { 'x-restaurant-id': restId }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert('❌ ' + (data.error || 'Device delete kora jayni!'));
+                    return;
+                }
+                alert('✅ Device login delete hoyeche! Oi device-ta automatic logout hoye jabe.');
+                await loadStaffDevices();
+            } catch (err) {
+                console.error('deleteStaffDevice error:', err);
+                alert('❌ Server error: ' + err.message);
+            }
+        }
+
+        // Devices tab khullei sathe sathe load hobe, ar khola thakle proti 15 sec-e auto refresh hobe
+        window.addEventListener('DOMContentLoaded', () => {
+            loadStaffDevices(true);
+            const tabEl = document.getElementById('devicesTab');
+            if (tabEl) {
+                new MutationObserver(() => {
+                    if (!tabEl.classList.contains('hidden')) loadStaffDevices(true);
+                }).observe(tabEl, { attributes: true, attributeFilter: ['class'] });
+            }
+            setInterval(() => {
+                const el = document.getElementById('devicesTab');
+                if (el && !el.classList.contains('hidden')) loadStaffDevices(true);
+            }, 15000);
+        });
     </script>
     <script type="module">
     import { api } from '../api.js';

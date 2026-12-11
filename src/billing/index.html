@@ -655,6 +655,7 @@
                 const validPin = String(data.billing_pin || data.pins?.billing_pin || data.data?.billing_pin || '999999').trim();
 
                 if (enteredPin === validPin) {
+                    await registerStaffDeviceSession();
                     unlockBillingDesk(true);
                 } else {
                     alert("❌ ভুল পিন! সঠিক ৬-ডিজিট পিন দিন।");
@@ -2563,6 +2564,118 @@
                 alert("ব্রাউজার মেনু থেকে 'Add to Home screen' চাপুন।");
             }
         }
+
+        // ============================================================
+        // Staff Device Session Tracker & Admin Force-Logout Guard
+        // ============================================================
+        const STAFF_ROLE = 'billing'; // Waiter page-e 'waiter', Kitchen-e 'kitchen', Billing-e 'billing' likhben
+        const STAFF_SESSION_KEY = `OT_STAFF_SESSION_${STAFF_ROLE}`;
+        const STAFF_DEVICE_UID_KEY = 'OT_STAFF_DEVICE_UID';
+
+        function getOrCreateStaffDeviceId() {
+            let uid = localStorage.getItem(STAFF_DEVICE_UID_KEY);
+            if (!uid) {
+                uid = 'DEV_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+                localStorage.setItem(STAFF_DEVICE_UID_KEY, uid);
+            }
+            return uid;
+        }
+
+        function detectStaffDeviceName() {
+            const ua = navigator.userAgent || '';
+            let os = 'Desktop';
+            if (/Android/i.test(ua)) os = 'Android Phone';
+            else if (/iPhone/i.test(ua)) os = 'iPhone';
+            else if (/iPad/i.test(ua)) os = 'iPad';
+            else if (/Windows/i.test(ua)) os = 'Windows PC';
+            else if (/Mac/i.test(ua)) os = 'Mac';
+
+            let browser = 'Browser';
+            if (/Edg/i.test(ua)) browser = 'Edge';
+            else if (/Chrome/i.test(ua)) browser = 'Chrome';
+            else if (/Safari/i.test(ua)) browser = 'Safari';
+            else if (/Firefox/i.test(ua)) browser = 'Firefox';
+
+            return `${os} • ${browser}`;
+        }
+
+        function getStaffRestId() {
+            const urlRest = new URLSearchParams(window.location.search).get('rest') || new URLSearchParams(window.location.search).get('id');
+            return (
+                urlRest ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                ''
+            );
+        }
+
+        function getStaffApiBase() {
+            return (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost'))
+                ? API_BASE_URL
+                : "https://order-track-qibw.onrender.com";
+        }
+
+        // PIN unlock safol holei ei function-ta call korbe
+        async function registerStaffDeviceSession(staffName = '') {
+            const restId = getStaffRestId();
+            if (!restId) return;
+
+            try {
+                const res = await fetch(`${getStaffApiBase()}/api/staff/devices/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-restaurant-id': restId
+                    },
+                    body: JSON.stringify({
+                        restaurantId: restId,
+                        role: STAFF_ROLE,
+                        deviceId: getOrCreateStaffDeviceId(),
+                        deviceName: detectStaffDeviceName(),
+                        staffName
+                    })
+                });
+
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.session?.session_token) {
+                    localStorage.setItem(STAFF_SESSION_KEY, data.session.session_token);
+                }
+            } catch (e) {
+                console.error('Staff device register failed:', e);
+            }
+        }
+
+        // Proti 12 sec-e check korbe Admin ei device-ta delete koreche kina
+        async function verifyStaffDeviceActive() {
+            const token = localStorage.getItem(STAFF_SESSION_KEY);
+            const restId = getStaffRestId();
+            if (!token || !restId) return;
+
+            try {
+                const url = `${getStaffApiBase()}/api/staff/devices/verify?sessionToken=${encodeURIComponent(token)}&role=${encodeURIComponent(STAFF_ROLE)}`;
+                const res = await fetch(url, { headers: { 'x-restaurant-id': restId } });
+                const data = await res.json().catch(() => ({ active: true }));
+
+                if (data.active === false) {
+                    localStorage.removeItem(STAFF_SESSION_KEY);
+                    sessionStorage.clear();
+                    Object.keys(localStorage).forEach(k => {
+                        if (/active|auth|unlock|pin/i.test(k)) localStorage.removeItem(k);
+                    });
+                    // Unlock cache thakle clear kore lock screen-e ferabe
+                    ['CV_WAITER_UNLOCKED', 'CV_KITCHEN_UNLOCKED', 'CV_BILLING_UNLOCKED', 'waiterPinVerified', 'kitchenPinVerified', 'billingPinVerified'].forEach(k => localStorage.removeItem(k));
+                    alert("⛔ Admin ei device-er login delete kore diyechen! Abar PIN diye login korun.");
+                    window.location.reload();
+                }
+            } catch (e) {}
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            verifyStaffDeviceActive();
+            setInterval(verifyStaffDeviceActive, 12000);
+        });
     </script>
 </body>
 </html>
