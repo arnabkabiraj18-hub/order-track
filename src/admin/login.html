@@ -140,21 +140,22 @@
         const urlParams = new URLSearchParams(window.location.search);
         const prefillIdentifier = urlParams.get('identifier') || '';
 
+       // Purono "undefined" naam save thakle clean kore debe
+        if (localStorage.getItem('CV_DEVICE_REST_NAME') === 'undefined') {
+            localStorage.removeItem('CV_DEVICE_REST_NAME');
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
             const trustedView = document.getElementById('trustedDeviceView');
             const fullView = document.getElementById('newDeviceFullLoginView');
-            const titleEl = document.getElementById('savedRestTitle');
             const phoneInput = document.getElementById('inputPhone');
 
-            // সাইনআপ থেকে "already registered" হয়ে এলে সরাসরি ফুল লগইন দেখাবে ও নম্বর বসিয়ে দেবে
-            if (prefillIdentifier) {
-                if (trustedView) trustedView.classList.add('hidden');
-                if (fullView) fullView.classList.remove('hidden');
-                if (phoneInput) phoneInput.value = prefillIdentifier;
-            } else if (savedRestId) {
-                if (trustedView) trustedView.classList.remove('hidden');
-                if (fullView) fullView.classList.add('hidden');
-                if (titleEl) titleEl.innerText = savedRestName || "My Restaurant";
+            // login.html-e ar kono extra PIN screen dekhabe na — direct Full Login khulbe
+            if (trustedView) trustedView.classList.add('hidden');
+            if (fullView) fullView.classList.remove('hidden');
+
+            if (prefillIdentifier && phoneInput) {
+                phoneInput.value = prefillIdentifier;
             }
 
             injectChangePasswordTrigger();
@@ -173,13 +174,17 @@
                 localStorage.setItem('CV_DEVICE_REST_ID', restId);
                 sessionStorage.setItem('CV_LOGGED_REST_ID', restId);
             }
-            if (data.restaurantName) localStorage.setItem('CV_DEVICE_REST_NAME', data.restaurantName);
-            if (data.logoUrl) localStorage.setItem('CV_DEVICE_REST_LOGO', data.logoUrl);
+            if (data.restaurantName && data.restaurantName !== 'undefined') {
+                localStorage.setItem('CV_DEVICE_REST_NAME', data.restaurantName);
+            }
+            if (data.logoUrl && data.logoUrl !== 'undefined') {
+                localStorage.setItem('CV_DEVICE_REST_LOGO', data.logoUrl);
+            }
             if (data.plan) localStorage.setItem('userPlan', data.plan);
             localStorage.setItem('CV_DEVICE_TRUSTED', 'true');
             sessionStorage.setItem('CV_ADMIN_LOGGED', 'true');
         }
-
+        
         // ১. সেভড ডিভাইসে ৪ সংখ্যার PIN দিয়ে সরাসরি সার্ভার ভেরিফিকেশন
         async function handleSavedPinUnlock(e) {
             e.preventDefault();
