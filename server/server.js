@@ -784,6 +784,160 @@ app.post('/api/auth/pin-login', async (req, res) => {
     }
 });
 
+// ১. পাসওয়ার্ড রিসেট / চেঞ্জ করার জন্য রেজিস্টার্ড অ্যাকাউন্টে OTP পাঠানো
+app.post('/api/auth/reset-otp', async (req, res) => {
+    const identifier = normalizeIdentifier(req.body.identifier || req.body.phone || req.body.email);
+    if (!identifier) {
+        return res.status(400).json({ error: "রেজিস্টার্ড মোবাইল নম্বর বা ইমেইল দিন!" });
+    }
+
+    try {
+        const userRes = await pool.query(
+            `SELECT id, email, phone FROM restaurant_users
+             WHERE LOWER(email) = $1 OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $1
+             LIMIT 1`,
+            [identifier]
+        );
+
+        if (userRes.rows.length === 0) {
+            return res.status(404).json({ error: "এই নম্বর বা ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি!" });
+        }
+
+        const user = userRes.rows[0];
+        const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+        await pool.query(
+            `INSERT INTO phone_otps (identifier, otp_code, expires_at, verified)
+             VALUES ($1, $2, $3, FALSE)
+             ON CONFLICT (identifier) DO UPDATE SET otp_code = $2, expires_at = $3, verified = FALSE`,
+            [identifier, otpCode, expiresAt]
+        );
+
+        // ইমেইল হলে ইমেইলে, ফোন হলে SMS (এবং ব্যাকআপ হিসেবে রেজিস্টার্ড ইমেইলে) OTP যাবে
+        if (identifier.includes('@')) {
+            await sendOtpEmail(identifier, otpCode);
+        } else {
+            if (process.env.SMS_API_KEY) {
+                try {
+                    const axios = require('axios');
+                    await axios.get('https://www.fast2sms.com/dev/bulkV2', {
+                        params: {
+                            route: 'q',
+                            message: `Your OrderTrack Password Reset OTP is ${otpCode}. Valid for 10 minutes.`,
+                            language: 'english',
+                            flash: 0,
+                            numbers: identifier
+                        },
+                        headers: {
+                            'authorization': process.env.SMS_API_KEY,
+                            'accept': 'application/json'
+                        }
+                    });
+                } catch (smsErr) {
+                    console.error('❌ Reset SMS Error:', smsErr.response?.data || smsErr.message);
+                }
+            }
+            if (user.email) {
+                await sendOtpEmail(user.email, otpCode);
+            }
+        }
+
+        res.json({ success: true, message: "আপনার রেজিস্টার্ড মোবাইল/ইমেইলে OTP পাঠানো হয়েছে।" });
+    } catch (err) {
+        console.error("❌ Reset OTP Error:", err.message);
+        res.status(500).json({ error: "OTP পাঠানো যায়নি। আবার চেষ্টা করুন।" });
+    }
+});
+
+// ২. পাসওয়ার্ড বদলানো (পুরনো পাসওয়ার্ড অথবা OTP — দুটো মোডেই কাজ করবে) + ঐচ্ছিক নতুন 4-digit PIN
+app.post('/api/auth/change-password', async (req, res) => {
+    const identifier = normalizeIdentifier(req.body.identifier || req.body.phone || req.body.email);
+    const mode = req.body.mode === 'otp' ? 'otp' : 'password';
+    const currentPassword = req.body.currentPassword || '';
+    const otpCode = String(req.body.otpCode || '').trim();
+    const newPassword = req.body.newPassword || '';
+    const newPin = String(req.body.newPin || '').trim();
+
+    if (!identifier || !newPassword) {
+        return res.status(400).json({ error: "মোবাইল/ইমেইল এবং নতুন পাসওয়ার্ড দেওয়া বাধ্যতামূলক!" });
+    }
+
+    if (!isStrongPassword(newPassword)) {
+        return res.status(400).json({
+            error: "দুর্বল পাসওয়ার্ড! কমপক্ষে ৮ অক্ষর দিন এবং ১টি বড় হাতের (A-Z), ১টি ছোট হাতের (a-z), ১টি সংখ্যা (0-9) ও ১টি স্পেশাল চিহ্ন (@#$%&) রাখুন।"
+        });
+    }
+
+    if (newPin && !/^\d{4}$/.test(newPin)) {
+        return res.status(400).json({ error: "Quick Unlock PIN অবশ্যই ৪ সংখ্যার (0-9) হতে হবে!" });
+    }
+
+    try {
+        const userRes = await pool.query(
+            `SELECT * FROM restaurant_users
+             WHERE LOWER(email) = $1 OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $1
+             LIMIT 1`,
+            [identifier]
+        );
+
+        if (userRes.rows.length === 0) {
+            return res.status(404).json({ error: "এই অ্যাকাউন্টটি খুঁজে পাওয়া যায়নি!" });
+        }
+
+        const user = userRes.rows[0];
+
+        if (mode === 'password') {
+            if (!currentPassword) {
+                return res.status(400).json({ error: "পুরনো পাসওয়ার্ড দিন!" });
+            }
+            const isMatch = await bcrypt.compare(currentPassword, user.password_hash);
+            if (!isMatch) {
+                return res.status(400).json({ error: "পুরনো পাসওয়ার্ড ভুল আছে!" });
+            }
+        } else {
+            if (!/^\d{6}$/.test(otpCode)) {
+                return res.status(400).json({ error: "সঠিক ৬ সংখ্যার OTP দিন!" });
+            }
+            const otpRes = await pool.query("SELECT * FROM phone_otps WHERE identifier = $1", [identifier]);
+            if (otpRes.rows.length === 0) {
+                return res.status(400).json({ error: "OTP পাওয়া যায়নি বা এক্সপায়ার হয়ে গেছে!" });
+            }
+            if (new Date() > new Date(otpRes.rows[0].expires_at)) {
+                return res.status(400).json({ error: "OTP-এর মেয়াদ শেষ হয়ে গেছে! নতুন OTP নিন।" });
+            }
+            if (String(otpRes.rows[0].otp_code).trim() !== otpCode) {
+                return res.status(400).json({ error: "ভুল OTP কোড!" });
+            }
+        }
+
+        const salt = await bcrypt.genSalt(10);
+        const newPassHash = await bcrypt.hash(newPassword, salt);
+
+        if (newPin) {
+            const newPinHash = await bcrypt.hash(newPin, salt);
+            await pool.query(
+                "UPDATE restaurant_users SET password_hash = $1, quick_pin_hash = $2 WHERE id = $3",
+                [newPassHash, newPinHash, user.id]
+            );
+        } else {
+            await pool.query(
+                "UPDATE restaurant_users SET password_hash = $1 WHERE id = $2",
+                [newPassHash, user.id]
+            );
+        }
+
+        if (mode === 'otp') {
+            await pool.query("DELETE FROM phone_otps WHERE identifier = $1", [identifier]);
+        }
+
+        res.json({ success: true, message: "✅ পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে! এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।" });
+    } catch (err) {
+        console.error("❌ Change Password Error:", err.message);
+        res.status(500).json({ error: "পাসওয়ার্ড পরিবর্তন করা যায়নি।" });
+    }
+});
+
 // ================= PUBLIC QR MENU & ORDERING APIS =================
 app.get('/api/public/menu/:restaurantId', async (req, res) => {
     try {

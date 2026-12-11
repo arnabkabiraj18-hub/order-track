@@ -119,140 +119,362 @@
     </footer>
 
     <script>
-        const API_BASE_URL = "http://localhost:5000"; // PostgreSQL Backend API URL
-
-        async function sha256Hash(string) {
-            const utf8 = new TextEncoder().encode(string);
-            const hashBuffer = await crypto.subtle.digest('SHA-256', utf8);
-            const hashArray = Array.from(new Uint8Array(hashBuffer));
-            return hashArray.map(bytes => bytes.toString(16).padStart(2, '0')).join('');
-        }
+        const API_BASE_URL = "https://order-track-qibw.onrender.com";
 
         function togglePassEye(inputId, btn) {
             const input = document.getElementById(inputId);
-            const icon = btn.querySelector('span');
+            const icon = btn?.querySelector('span');
+            if (!input) return;
             if (input.type === 'password') {
                 input.type = 'text';
-                icon.innerText = 'visibility_off';
+                if (icon) icon.innerText = 'visibility_off';
             } else {
                 input.type = 'password';
-                icon.innerText = 'visibility';
+                if (icon) icon.innerText = 'visibility';
             }
         }
 
-        // চেক করা হচ্ছে এই ডিভাইসটি আগে থেকেই লগইন করা কি না
-        const savedRestId = localStorage.getItem('CV_DEVICE_REST_ID');
+        // সেভ করা ডিভাইস ও URL থেকে আসা ফোন নম্বর চেক
+        const savedRestId = localStorage.getItem('CV_DEVICE_REST_ID') || localStorage.getItem('restaurantId');
         const savedRestName = localStorage.getItem('CV_DEVICE_REST_NAME');
-        const savedPinHash = localStorage.getItem('CV_DEVICE_QUICK_PIN_HASH');
+        const urlParams = new URLSearchParams(window.location.search);
+        const prefillIdentifier = urlParams.get('identifier') || '';
 
-        if (savedRestId && savedPinHash) {
-            // চেনা ডিভাইস: সরাসরি পিন দিয়ে খুলবে
-            document.getElementById('trustedDeviceView').classList.remove('hidden');
-            document.getElementById('newDeviceFullLoginView').classList.add('hidden');
-            document.getElementById('savedRestTitle').innerText = savedRestName || "My Restaurant";
-        }
+        window.addEventListener('DOMContentLoaded', () => {
+            const trustedView = document.getElementById('trustedDeviceView');
+            const fullView = document.getElementById('newDeviceFullLoginView');
+            const titleEl = document.getElementById('savedRestTitle');
+            const phoneInput = document.getElementById('inputPhone');
+
+            // সাইনআপ থেকে "already registered" হয়ে এলে সরাসরি ফুল লগইন দেখাবে ও নম্বর বসিয়ে দেবে
+            if (prefillIdentifier) {
+                if (trustedView) trustedView.classList.add('hidden');
+                if (fullView) fullView.classList.remove('hidden');
+                if (phoneInput) phoneInput.value = prefillIdentifier;
+            } else if (savedRestId) {
+                if (trustedView) trustedView.classList.remove('hidden');
+                if (fullView) fullView.classList.add('hidden');
+                if (titleEl) titleEl.innerText = savedRestName || "My Restaurant";
+            }
+
+            injectChangePasswordTrigger();
+        });
 
         function switchToFullLogin() {
-            document.getElementById('trustedDeviceView').classList.add('hidden');
-            document.getElementById('newDeviceFullLoginView').classList.remove('hidden');
+            document.getElementById('trustedDeviceView')?.classList.add('hidden');
+            document.getElementById('newDeviceFullLoginView')?.classList.remove('hidden');
         }
 
-        // ১. সেভড ডিভাইসে পিন আনলক
+        function saveLoginSession(data) {
+            const restId = data.restaurantId || data.restaurant_id || savedRestId;
+            if (data.token) localStorage.setItem('token', data.token);
+            if (restId) {
+                localStorage.setItem('restaurantId', restId);
+                localStorage.setItem('CV_DEVICE_REST_ID', restId);
+                sessionStorage.setItem('CV_LOGGED_REST_ID', restId);
+            }
+            if (data.restaurantName) localStorage.setItem('CV_DEVICE_REST_NAME', data.restaurantName);
+            if (data.logoUrl) localStorage.setItem('CV_DEVICE_REST_LOGO', data.logoUrl);
+            if (data.plan) localStorage.setItem('userPlan', data.plan);
+            localStorage.setItem('CV_DEVICE_TRUSTED', 'true');
+            sessionStorage.setItem('CV_ADMIN_LOGGED', 'true');
+        }
+
+        // ১. সেভড ডিভাইসে ৪ সংখ্যার PIN দিয়ে সরাসরি সার্ভার ভেরিফিকেশন
         async function handleSavedPinUnlock(e) {
             e.preventDefault();
-            const inputPin = document.getElementById('inputSavedPin').value.trim();
-            const inputHash = await sha256Hash(inputPin);
+            const pinInput = document.getElementById('inputSavedPin');
+            const inputPin = (pinInput?.value || '').trim();
 
-            if (inputHash === savedPinHash) {
-                sessionStorage.setItem('CV_ADMIN_LOGGED', 'true');
-                sessionStorage.setItem('CV_LOGGED_REST_ID', savedRestId);
+            if (!/^\d{4}$/.test(inputPin)) {
+                alert("❌ সঠিক ৪ সংখ্যার PIN দিন!");
+                return;
+            }
+            if (!savedRestId) {
+                switchToFullLogin();
+                return;
+            }
+
+            const submitBtn = e.target?.querySelector('button[type="submit"]');
+            const origText = submitBtn ? submitBtn.innerText : '';
+            if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = "Verifying PIN..."; }
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/auth/pin-login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ restaurantId: savedRestId, pin: inputPin })
+                });
+
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert("❌ " + (data.error || "ভুল সিকিউরিটি পিন!"));
+                    if (pinInput) pinInput.value = "";
+                    // পুরনো অ্যাকাউন্টে PIN সেট না থাকলে ফুল লগইনে পাঠিয়ে দেবে
+                    if (String(data.error || '').toLowerCase().includes('not set')) {
+                        switchToFullLogin();
+                    }
+                    return;
+                }
+
+                saveLoginSession(data);
                 window.location.href = "admin.html";
-            } else {
-                alert("❌ ভুল সিকিউরিটি পিন! সঠিক ৪ সংখ্যার পিন দিন।");
-                document.getElementById('inputSavedPin').value = "";
+            } catch (err) {
+                console.error('PIN login error:', err);
+                alert("❌ সার্ভার কানেকশন এরর! আবার চেষ্টা করুন।");
+            } finally {
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = origText; }
             }
         }
 
-        // ২. নতুন ডিভাইসে প্রথমবার ফোন নম্বর + পাসওয়ার্ড দিয়ে লগইন (PostgreSQL API Connected)
+        // ২. মোবাইল নম্বর অথবা ইমেইল + পাসওয়ার্ড দিয়ে লগইন
         async function handleFirstTimeDeviceLogin(e) {
             e.preventDefault();
-            const phone = document.getElementById('inputPhone').value.trim();
-            const password = document.getElementById('inputPassword').value;
+            const rawIdentifier = (document.getElementById('inputPhone')?.value || '').trim();
+            const password = document.getElementById('inputPassword')?.value || '';
 
-            if (phone.length !== 10) {
-                alert("সঠিক ১০ সংখ্যার মোবাইল নম্বর দিন!");
+            const isEmail = rawIdentifier.includes('@');
+            const identifier = isEmail ? rawIdentifier.toLowerCase() : rawIdentifier.replace(/\D/g, '').slice(-10);
+
+            if (!isEmail && !/^\d{10}$/.test(identifier)) {
+                alert("সঠিক ১০ সংখ্যার মোবাইল নম্বর অথবা ইমেইল দিন!");
+                return;
+            }
+            if (!password) {
+                alert("পাসওয়ার্ড দিন!");
                 return;
             }
 
             const btn = document.getElementById('btnSubmitFullLogin');
-            btn.disabled = true;
-            btn.innerText = "Authorizing Device...";
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = "Authorizing Device...";
+            }
 
             try {
-                // ব্যাকএন্ড API-এ লগইন রিকোয়েস্ট পাঠানো হচ্ছে
-                const res = await fetch('/api/auth/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ identifier: phone, password: password })
-            });
+                const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ identifier, password })
+                });
 
-                const data = await res.json();
-
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    alert(data.message || "❌ ভুল মোবাইল নম্বর অথবা পাসওয়ার্ড!");
-                    btn.disabled = false;
-                    btn.innerText = "Sign In & Authorize This Device";
+                    alert("❌ " + (data.error || data.message || "ভুল মোবাইল/ইমেইল অথবা পাসওয়ার্ড!"));
                     return;
                 }
 
-                // সফলভাবে লগইন হলে লোকাল স্টোরেজে ডিভাইস সিকিউরিটি পিন ও রেস্টো আইডি সেভ হবে
-                localStorage.setItem('CV_DEVICE_REST_ID', data.restaurantId);
-                localStorage.setItem('CV_DEVICE_REST_NAME', data.restaurantName);
-                localStorage.setItem('CV_DEVICE_QUICK_PIN_HASH', data.quickPinHash || 'saved');
-
-                sessionStorage.setItem('CV_ADMIN_LOGGED', 'true');
-                sessionStorage.setItem('CV_LOGGED_REST_ID', data.restaurantId);
-
+                saveLoginSession(data);
                 window.location.href = "admin.html";
-
             } catch (err) {
-                console.error(err);
-                // ব্যাকএন্ড ডাউন থাকলে ফলব্যাক ডেমো চেক
-                const passHash = await sha256Hash(password);
-                if (phone === "9876543210") {
-                    localStorage.setItem('CV_DEVICE_REST_ID', "REST_DEMO");
-                    localStorage.setItem('CV_DEVICE_REST_NAME', "Demo Restaurant");
-                    localStorage.setItem('CV_DEVICE_QUICK_PIN_HASH', passHash);
-
-                    sessionStorage.setItem('CV_ADMIN_LOGGED', 'true');
-                    sessionStorage.setItem('CV_LOGGED_REST_ID', "REST_DEMO");
-                    window.location.href = "admin.html";
-                } else {
-                    alert("❌ সার্ভার কানেকশন ত্রুটি! ব্যাকএন্ড API চালু আছে কিনা চেক করুন।");
+                console.error('Login error:', err);
+                alert("❌ সার্ভার কানেকশন ত্রুটি! কিছুক্ষণ পর আবার চেষ্টা করুন।");
+            } finally {
+                if (btn) {
                     btn.disabled = false;
                     btn.innerText = "Sign In & Authorize This Device";
                 }
             }
         }
-    </script>
-    <script type="module">
-    import { api } from '../api.js';
 
-    window.handleLogin = async function(event) {
-        event.preventDefault();
-        const identifier = document.getElementById('loginIdentifier').value; // ইনপুট ফিল্ডের আইডি
-        const password = document.getElementById('loginPassword').value;
+        // ============================================================
+        // ৩. Change Password / Forgot Password (Old Password বা OTP মোড)
+        // ============================================================
+        window._cpMode = 'password';
 
-        try {
-            const res = await api.login(identifier, password);
-            if (res.success) {
-                alert("Login successful!");
-                window.location.href = '../admin/index.html';
+        function injectChangePasswordTrigger() {
+            if (document.getElementById('btnOpenChangePass')) return;
+            const fullBtn = document.getElementById('btnSubmitFullLogin');
+            if (fullBtn && fullBtn.parentElement) {
+                const wrap = document.createElement('div');
+                wrap.className = 'text-center mt-3';
+                wrap.innerHTML = `<button type="button" id="btnOpenChangePass" onclick="openChangePasswordModal()" class="text-xs font-bold text-red-700 hover:underline">Change / Forgot Password?</button>`;
+                fullBtn.parentElement.appendChild(wrap);
             }
-        } catch (err) {
-            alert("Login failed: " + err.message);
         }
-    };
-</script>
+
+        function openChangePasswordModal() {
+            let modal = document.getElementById('changePasswordModal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'changePasswordModal';
+                modal.className = 'fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4';
+                modal.innerHTML = `
+                    <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-extrabold text-base text-gray-900">Change / Reset Password</h3>
+                            <button type="button" onclick="closeChangePasswordModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 text-gray-500 font-bold">✕</button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">
+                            <button type="button" id="cpTabPass" onclick="setChangePassMode('password')" class="py-1.5 rounded-lg text-xs font-bold bg-white text-gray-900 shadow-sm">Old Password দিয়ে</button>
+                            <button type="button" id="cpTabOtp" onclick="setChangePassMode('otp')" class="py-1.5 rounded-lg text-xs font-bold text-gray-500">OTP দিয়ে (Forgot)</button>
+                        </div>
+
+                        <div class="space-y-3">
+                            <input type="text" id="cpIdentifier" placeholder="Registered Phone or Email" class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium outline-none" />
+
+                            <div id="cpOldPassBox">
+                                <input type="password" id="cpCurrentPass" placeholder="Current (Old) Password" class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium outline-none" />
+                            </div>
+
+                            <div id="cpOtpBox" class="hidden space-y-2">
+                                <div class="flex gap-2">
+                                    <input type="text" id="cpOtpCode" maxlength="6" placeholder="6-Digit OTP" class="flex-1 px-3.5 py-2.5 border rounded-xl text-xs font-bold tracking-widest outline-none" />
+                                    <button type="button" id="btnSendResetOtp" onclick="sendPasswordResetOtp()" class="px-3.5 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold shrink-0">Send OTP</button>
+                                </div>
+                                <p id="cpOtpStatus" class="text-[11px] font-semibold text-emerald-700"></p>
+                            </div>
+
+                            <input type="password" id="cpNewPass" placeholder="New Strong Password (e.g. Order@2026)" class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium outline-none" />
+                            <input type="password" id="cpConfirmPass" placeholder="Confirm New Password" class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium outline-none" />
+                            <input type="password" id="cpNewPin" maxlength="4" placeholder="New 4-Digit Quick PIN (Optional)" class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium outline-none" />
+
+                            <p class="text-[10px] text-gray-500 leading-relaxed">পাসওয়ার্ডে কমপক্ষে ৮ অক্ষর, ১টি বড় হাতের (A-Z), ১টি ছোট হাতের (a-z), ১টি সংখ্যা (0-9) এবং ১টি স্পেশাল চিহ্ন (@#$%&) থাকতে হবে।</p>
+
+                            <button type="button" id="btnSubmitChangePass" onclick="submitChangePassword()" class="w-full py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-extrabold shadow-sm">
+                                Update Password
+                            </button>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+            }
+
+            const existingPhone = document.getElementById('inputPhone')?.value.trim() || '';
+            const idEl = document.getElementById('cpIdentifier');
+            if (idEl && existingPhone) idEl.value = existingPhone;
+
+            setChangePassMode('password');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeChangePasswordModal() {
+            const modal = document.getElementById('changePasswordModal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function setChangePassMode(mode) {
+            window._cpMode = mode;
+            const tabPass = document.getElementById('cpTabPass');
+            const tabOtp = document.getElementById('cpTabOtp');
+            const passBox = document.getElementById('cpOldPassBox');
+            const otpBox = document.getElementById('cpOtpBox');
+
+            if (mode === 'otp') {
+                tabOtp.className = 'py-1.5 rounded-lg text-xs font-bold bg-white text-gray-900 shadow-sm';
+                tabPass.className = 'py-1.5 rounded-lg text-xs font-bold text-gray-500';
+                passBox.classList.add('hidden');
+                otpBox.classList.remove('hidden');
+            } else {
+                tabPass.className = 'py-1.5 rounded-lg text-xs font-bold bg-white text-gray-900 shadow-sm';
+                tabOtp.className = 'py-1.5 rounded-lg text-xs font-bold text-gray-500';
+                otpBox.classList.add('hidden');
+                passBox.classList.remove('hidden');
+            }
+        }
+
+        async function sendPasswordResetOtp() {
+            const identifier = document.getElementById('cpIdentifier')?.value.trim() || '';
+            if (!identifier) {
+                alert("আগে আপনার রেজিস্টার্ড ফোন নম্বর বা ইমেইল দিন।");
+                return;
+            }
+
+            const btn = document.getElementById('btnSendResetOtp');
+            const status = document.getElementById('cpOtpStatus');
+            if (btn) { btn.disabled = true; btn.innerText = 'Sending...'; }
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/auth/reset-otp`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ identifier })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert("❌ " + (data.error || "OTP পাঠানো যায়নি।"));
+                    return;
+                }
+                if (status) status.innerText = "✅ " + (data.message || "OTP পাঠানো হয়েছে।");
+            } catch (e) {
+                alert("❌ সার্ভার এরর: " + e.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = 'Send OTP'; }
+            }
+        }
+
+        async function submitChangePassword() {
+            const identifier = document.getElementById('cpIdentifier')?.value.trim() || '';
+            const currentPassword = document.getElementById('cpCurrentPass')?.value || '';
+            const otpCode = document.getElementById('cpOtpCode')?.value.trim() || '';
+            const newPassword = document.getElementById('cpNewPass')?.value || '';
+            const confirmPass = document.getElementById('cpConfirmPass')?.value || '';
+            const newPin = document.getElementById('cpNewPin')?.value.trim() || '';
+
+            if (!identifier) {
+                alert("রেজিস্টার্ড মোবাইল নম্বর বা ইমেইল দিন।");
+                return;
+            }
+            if (window._cpMode === 'password' && !currentPassword) {
+                alert("পুরনো পাসওয়ার্ড দিন।");
+                return;
+            }
+            if (window._cpMode === 'otp' && !/^\d{6}$/.test(otpCode)) {
+                alert("সঠিক ৬ সংখ্যার OTP দিন।");
+                return;
+            }
+
+            const strongRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+            if (!strongRegex.test(newPassword)) {
+                alert("দুর্বল পাসওয়ার্ড! কমপক্ষে ৮ অক্ষর (A-Z, a-z, 0-9 ও স্পেশাল চিহ্ন) দিন। যেমন: Order@2026");
+                return;
+            }
+            if (newPassword !== confirmPass) {
+                alert("New Password এবং Confirm Password মিলছে না!");
+                return;
+            }
+            if (newPin && !/^\d{4}$/.test(newPin)) {
+                alert("Quick PIN দিলে অবশ্যই ৪ সংখ্যার (0-9) হতে হবে!");
+                return;
+            }
+
+            const btn = document.getElementById('btnSubmitChangePass');
+            if (btn) { btn.disabled = true; btn.innerText = 'Updating...'; }
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/auth/change-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        identifier,
+                        mode: window._cpMode,
+                        currentPassword,
+                        otpCode,
+                        newPassword,
+                        newPin
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert("❌ " + (data.error || "পাসওয়ার্ড পরিবর্তন হয়নি।"));
+                    return;
+                }
+
+                alert(data.message || "✅ পাসওয়ার্ড আপডেট হয়েছে!");
+                closeChangePasswordModal();
+                switchToFullLogin();
+                const phoneEl = document.getElementById('inputPhone');
+                if (phoneEl) phoneEl.value = identifier;
+            } catch (e) {
+                alert("❌ সার্ভার এরর: " + e.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = 'Update Password'; }
+            }
+        }
+    </script>
 </body>
 </html>
