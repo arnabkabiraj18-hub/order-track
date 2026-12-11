@@ -33,6 +33,45 @@ async function ensureAuthColumns() {
 }
 ensureAuthColumns();
 
+// Email OTP pathanor helper (Gmail SMTP - 100% free)
+async function sendOtpEmail(toEmail, otpCode) {
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+        console.log(`⚠️ EMAIL_USER / EMAIL_PASS set kora nei. [Email OTP] ${toEmail} -> ${otpCode}`);
+        return false;
+    }
+    try {
+        const nodemailer = require('nodemailer');
+        const transporter = nodemailer.createTransport({
+            service: 'gmail',
+            auth: {
+                user: process.env.EMAIL_USER,
+                pass: process.env.EMAIL_PASS
+            }
+        });
+
+        await transporter.sendMail({
+            from: `"OrderTrack Security" <${process.env.EMAIL_USER}>`,
+            to: toEmail,
+            subject: `${otpCode} is your OrderTrack verification OTP`,
+            html: `
+                <div style="font-family:Arial,sans-serif;max-width:420px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:12px;">
+                    <h2 style="color:#9e1c34;margin:0 0 10px;">OrderTrack Verification</h2>
+                    <p style="font-size:14px;color:#333;">Apnar email verify korar 6-digit OTP holo:</p>
+                    <div style="font-size:28px;font-weight:bold;letter-spacing:6px;color:#111;background:#f4f4f5;padding:12px;text-align:center;border-radius:8px;margin:14px 0;">
+                        ${otpCode}
+                    </div>
+                    <p style="font-size:12px;color:#666;">Ei OTP 10 minute valid thakbe. Karo sathe share korben na.</p>
+                </div>
+            `
+        });
+        console.log(`📧 Email OTP sent to ${toEmail}`);
+        return true;
+    } catch (err) {
+        console.error('❌ Email OTP Error:', err.message);
+        return false;
+    }
+}
+
 // ২. ফোন নম্বর (+91 সরিয়ে ১০ সংখ্যা) ও ইমেইল (ছোট হাতের) নরমালাইজ করা
 function normalizeIdentifier(raw) {
     const val = String(raw || '').trim();
@@ -313,80 +352,139 @@ initOrderTrackEnterpriseDB();
 
 // ================= AUTHENTICATION & OTP APIS =================
 app.post('/api/auth/send-otp', async (req, res) => {
-    const identifier = normalizeIdentifier(req.body.identifier || req.body.phone || req.body.email);
-    if (!identifier) {
-        return res.status(400).json({ error: "Phone number or email is required!" });
+    const phone = normalizeIdentifier(req.body.phone || req.body.identifier);
+    const email = normalizeIdentifier(req.body.email);
+
+    if (!/^\d{10}$/.test(phone)) {
+        return res.status(400).json({ error: "Sothik 10 digit-er mobile number din!" });
+    }
+    if (!email || !email.includes('@')) {
+        return res.status(400).json({ error: "Sothik email address din!" });
     }
 
     try {
-        const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+        // 1. Prothomei check: Phone number agei registered ache kina
+        const phoneExists = await pool.query(
+            `SELECT id FROM restaurants WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $1
+             UNION
+             SELECT restaurant_id AS id FROM restaurant_users WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $1
+             LIMIT 1`,
+            [phone]
+        );
+
+        if (phoneExists.rows.length > 0) {
+            return res.status(409).json({
+                alreadyRegistered: true,
+                field: 'phone',
+                error: "Ei phone number diye agei account registered ache! Login page-e pathano hocche..."
+            });
+        }
+
+        // 2. Check: Email agei registered ache kina
+        const emailExists = await pool.query(
+            `SELECT id FROM restaurants WHERE LOWER(email) = $1
+             UNION
+             SELECT restaurant_id AS id FROM restaurant_users WHERE LOWER(email) = $1
+             LIMIT 1`,
+            [email]
+        );
+
+        if (emailExists.rows.length > 0) {
+            return res.status(409).json({
+                alreadyRegistered: true,
+                field: 'email',
+                error: "Ei email address diye agei account registered ache! Onno email din ba login korun."
+            });
+        }
+
+        // 3. Phone ar Email-er jonne alada 6-digit OTP toiri o DB-te save
+        const phoneOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        const emailOtp = Math.floor(100000 + Math.random() * 900000).toString();
         const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
         await pool.query(
             `INSERT INTO phone_otps (identifier, otp_code, expires_at, verified)
              VALUES ($1, $2, $3, FALSE)
              ON CONFLICT (identifier) DO UPDATE SET otp_code = $2, expires_at = $3, verified = FALSE`,
-            [identifier, otpCode, expiresAt]
+            [phone, phoneOtp, expiresAt]
         );
 
-        console.log(`📱 [OTP] Identifier: ${identifier} -> OTP: ${otpCode}`);
+        await pool.query(
+            `INSERT INTO phone_otps (identifier, otp_code, expires_at, verified)
+             VALUES ($1, $2, $3, FALSE)
+             ON CONFLICT (identifier) DO UPDATE SET otp_code = $2, expires_at = $3, verified = FALSE`,
+            [email, emailOtp, expiresAt]
+        );
 
-        if (process.env.SMS_API_KEY && /^\d{10}$/.test(identifier)) {
+        // 4. Phone-e SMS pathano (Fast2SMS)
+        let smsSent = false;
+        if (process.env.SMS_API_KEY) {
             try {
                 const axios = require('axios');
                 await axios.get('https://www.fast2sms.com/dev/bulkV2', {
                     params: {
                         route: 'q',
-                        message: `Your OrderSync OTP is ${otpCode}. Valid for 10 minutes.`,
+                        message: `Your OrderTrack OTP is ${phoneOtp}. Valid for 10 minutes.`,
                         language: 'english',
                         flash: 0,
-                        numbers: identifier
+                        numbers: phone
                     },
                     headers: {
                         'authorization': process.env.SMS_API_KEY,
                         'accept': 'application/json'
                     }
                 });
-                console.log(`📱 SMS Sent successfully to ${identifier}`);
+                smsSent = true;
+                console.log(`📱 SMS Sent to ${phone}`);
             } catch (smsErr) {
                 console.error('❌ Fast2SMS Error:', smsErr.response?.data || smsErr.message);
             }
+        } else {
+            console.log(`📱 [SMS_API_KEY nei] Phone OTP (${phone}): ${phoneOtp}`);
         }
 
-        res.json({ success: true, message: "OTP sent successfully.", dev_otp: otpCode });
+        // 5. Email-e OTP pathano
+        const emailSent = await sendOtpEmail(email, emailOtp);
+
+        res.json({
+            success: true,
+            smsSent,
+            emailSent,
+            message: "Apnar Mobile number ar Email-e OTP pathano hoyeche."
+        });
     } catch (err) {
         console.error("❌ Send OTP Error:", err.message);
-        res.status(500).json({ error: "Internal Security Error." });
+        res.status(500).json({ error: "OTP pathate somossa hoyeche. Abar chesta korun." });
     }
 });
 
 app.post('/api/auth/verify-otp', async (req, res) => {
-    const identifier = normalizeIdentifier(req.body.identifier || req.body.phone || req.body.email);
-    const otpCode = String(req.body.otpCode || req.body.otp || '').trim();
+    const phone = normalizeIdentifier(req.body.phone || req.body.identifier);
+    const email = normalizeIdentifier(req.body.email);
+    const phoneOtp = String(req.body.phoneOtp || req.body.otpCode || '').trim();
+    const emailOtp = String(req.body.emailOtp || '').trim();
 
-    if (!identifier || !otpCode) {
-        return res.status(400).json({ error: "Identifier and OTP code are required!" });
+    if (!phone || !email || !phoneOtp || !emailOtp) {
+        return res.status(400).json({ error: "Phone OTP ar Email OTP du-toi dite hobe!" });
     }
 
     try {
-        const result = await pool.query("SELECT * FROM phone_otps WHERE identifier = $1", [identifier]);
-        if (result.rows.length === 0) {
-            return res.status(400).json({ error: "OTP not requested or expired!" });
-        }
+        const phoneRes = await pool.query("SELECT * FROM phone_otps WHERE identifier = $1", [phone]);
+        if (phoneRes.rows.length === 0) return res.status(400).json({ error: "Phone OTP khuje pawa jayni ba expire hoye geche!" });
+        if (new Date() > new Date(phoneRes.rows[0].expires_at)) return res.status(400).json({ error: "Phone OTP expire hoye geche!" });
+        if (String(phoneRes.rows[0].otp_code).trim() !== phoneOtp) return res.status(400).json({ error: "Phone OTP bhul ache!" });
 
-        const record = result.rows[0];
-        if (new Date() > new Date(record.expires_at)) {
-            return res.status(400).json({ error: "OTP has expired!" });
-        }
-        if (String(record.otp_code).trim() !== otpCode) {
-            return res.status(400).json({ error: "Incorrect OTP code!" });
-        }
+        const emailRes = await pool.query("SELECT * FROM phone_otps WHERE identifier = $1", [email]);
+        if (emailRes.rows.length === 0) return res.status(400).json({ error: "Email OTP khuje pawa jayni ba expire hoye geche!" });
+        if (new Date() > new Date(emailRes.rows[0].expires_at)) return res.status(400).json({ error: "Email OTP expire hoye geche!" });
+        if (String(emailRes.rows[0].otp_code).trim() !== emailOtp) return res.status(400).json({ error: "Email OTP bhul ache!" });
 
-        await pool.query("UPDATE phone_otps SET verified = TRUE WHERE identifier = $1", [identifier]);
-        res.json({ success: true, message: "OTP verified successfully!" });
+        await pool.query("UPDATE phone_otps SET verified = TRUE WHERE identifier IN ($1, $2)", [phone, email]);
+
+        res.json({ success: true, message: "Phone ar Email du-toi verify hoye geche!" });
     } catch (err) {
         console.error("❌ Verify OTP Error:", err.message);
-        res.status(500).json({ error: "Internal Security Error." });
+        res.status(500).json({ error: "OTP verification error." });
     }
 });
 
@@ -513,10 +611,16 @@ app.post('/api/auth/register', async (req, res) => {
             return res.status(400).json({ error: "Number or email is already registered!" });
         }
 
-        const otpCheck = await client.query("SELECT * FROM phone_otps WHERE identifier = $1", [phone]);
-        if (otpCheck.rows.length === 0 || !otpCheck.rows[0].verified) {
+        const otpCheck = await client.query(
+            "SELECT identifier, verified FROM phone_otps WHERE identifier IN ($1, $2)",
+            [phone, email]
+        );
+        const phoneVerified = otpCheck.rows.some(r => r.identifier === phone && r.verified);
+        const emailVerified = otpCheck.rows.some(r => r.identifier === email && r.verified);
+
+        if (!phoneVerified || !emailVerified) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: "Mobile number verification required via OTP!" });
+            return res.status(400).json({ error: "Phone ar Email du-toi OTP diye verify korte hobe!" });
         }
 
         const restaurantId = 'REST_' + Date.now().toString(36);
@@ -537,7 +641,7 @@ app.post('/api/auth/register', async (req, res) => {
             [restaurantId, email, phone, passwordHash, quickPinHash]
         );
 
-        await client.query("DELETE FROM phone_otps WHERE identifier = $1", [phone]);
+        await client.query("DELETE FROM phone_otps WHERE identifier IN ($1, $2)", [phone, email]);
         await client.query('COMMIT');
 
         const token = jwt.sign(

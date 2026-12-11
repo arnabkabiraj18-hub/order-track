@@ -116,6 +116,8 @@
                             <span id="resendPhoneOtp" class="text-[10px] text-brand-red font-bold cursor-pointer underline" onclick="triggerResendOtp()">Resend OTP</span>
                         </div>
                         <input type="text" id="inputPhoneOtp" maxlength="6" placeholder="Enter 6-digit code" class="w-full px-3.5 py-2 bg-white border border-border-line rounded-lg text-center font-bold tracking-widest text-sm focus:border-brand-red focus:ring-0">
+                        <input type="text" id="inputEmailOtp" maxlength="6" placeholder="Enter 6-digit Email OTP" class="w-full px-3.5 py-2.5 border rounded-xl text-sm tracking-widest text-center font-bold outline-none mt-3" required>
+                        <p id="otpStatusMsg" class="text-xs font-semibold text-emerald-700 text-center mt-2"></p>
                     </div>
 
                     <div class="flex items-center justify-between pt-2">
@@ -301,22 +303,22 @@
             const email = document.getElementById('regEmail')?.value.trim().toLowerCase() || '';
 
             if (!name) {
-                alert("রেস্টুরেন্টের নাম দিন!");
+                alert("Restaurant-er naam din!");
                 return;
             }
             if (!/^[6-9]\d{9}$/.test(phone)) {
-                alert("সঠিক ১০ সংখ্যার মোবাইল নম্বর দিন!");
+                alert("Sothik 10 digit-er mobile number din!");
                 return;
             }
             if (!email || !email.includes('@')) {
-                alert("সঠিক ইমেইল অ্যাড্রেস দিন!");
+                alert("Sothik email address din!");
                 return;
             }
 
             const btn = document.getElementById('btnStep1');
             if (btn) {
                 btn.disabled = true;
-                btn.innerText = "Sending Verification OTP...";
+                btn.innerText = "Checking & Sending OTP...";
             }
 
             try {
@@ -327,8 +329,18 @@
                 });
 
                 const data = await res.json().catch(() => ({}));
+
+                // Phone ba Email agei register thakle songe songe handle korbe
+                if (res.status === 409 && data.alreadyRegistered) {
+                    alert(data.error);
+                    if (data.field === 'phone') {
+                        window.location.href = `login.html?identifier=${encodeURIComponent(phone)}`;
+                    }
+                    return;
+                }
+
                 if (!res.ok) {
-                    alert(data.error || data.message || "OTP পাঠানো যায়নি।");
+                    alert(data.error || "OTP pathano jayni.");
                     return;
                 }
 
@@ -338,25 +350,30 @@
                 signupData.email = email;
 
                 goToStep(2);
-                const otpHint = data.dev_otp || data.otp;
-                alert(otpHint ? `OTP পাঠানো হয়েছে! (OTP: ${otpHint})` : "আপনার মোবাইলে OTP পাঠানো হয়েছে।");
+
+                // Kono browser popup noy — page-er bhetorei clean message dekhabe
+                const msgEl = document.getElementById('otpStatusMsg');
+                if (msgEl) {
+                    msgEl.innerText = `✅ OTP pathano hoyeche: ${phone} (SMS) ebong ${email} (Email inbox check korun)`;
+                }
             } catch (err) {
                 console.error('Step 1 OTP error:', err);
-                alert("সার্ভার কানেকশন এরর: " + err.message);
+                alert("Server connection error: " + err.message);
             } finally {
                 if (btn) {
                     btn.disabled = false;
-                    btn.innerText = "Verify Phone via OTP";
+                    btn.innerText = "Verify Phone & Email via OTP";
                 }
             }
         }
 
         async function triggerResendOtp() {
-            if (!signupData.phone) {
-                alert("আগে Step 1-এ মোবাইল নম্বর দিন।");
+            if (!signupData.phone || !signupData.email) {
                 goToStep(1);
                 return;
             }
+            const msgEl = document.getElementById('otpStatusMsg');
+            if (msgEl) msgEl.innerText = "Notun OTP pathano hocche...";
 
             try {
                 const res = await fetch(`${API_BASE_URL}/api/auth/send-otp`, {
@@ -366,22 +383,28 @@
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    alert(data.error || "নতুন OTP পাঠানো যায়নি।");
+                    alert(data.error || "Notun OTP pathano jayni.");
                     return;
                 }
-                const otpHint = data.dev_otp || data.otp;
-                alert(otpHint ? `নতুন OTP পাঠানো হয়েছে! (OTP: ${otpHint})` : "নতুন OTP পাঠানো হয়েছে।");
+                if (msgEl) {
+                    msgEl.innerText = `✅ Notun OTP abar pathano hoyeche (${signupData.phone} o ${signupData.email})`;
+                }
             } catch (e) {
-                alert("OTP resend করা যায়নি।");
+                alert("OTP resend kora jayni.");
             }
         }
 
         async function handleStep2Otp(e) {
             e.preventDefault();
-            const otpCode = (document.getElementById('inputPhoneOtp')?.value || '').trim();
+            const phoneOtp = (document.getElementById('inputPhoneOtp')?.value || '').trim();
+            const emailOtp = (document.getElementById('inputEmailOtp')?.value || '').trim();
 
-            if (!/^\d{4,6}$/.test(otpCode)) {
-                alert("দয়া করে সঠিক সংখ্যার OTP কোড দিন!");
+            if (!/^\d{6}$/.test(phoneOtp)) {
+                alert("Sothik 6-digit Phone OTP din!");
+                return;
+            }
+            if (!/^\d{6}$/.test(emailOtp)) {
+                alert("Sothik 6-digit Email OTP din!");
                 return;
             }
 
@@ -396,26 +419,26 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        identifier: signupData.phone,
                         phone: signupData.phone,
-                        otpCode,
-                        otp: otpCode
+                        email: signupData.email,
+                        phoneOtp,
+                        emailOtp
                     })
                 });
 
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    alert(data.error || data.message || "ভুল OTP কোড।");
+                    alert(data.error || "OTP verification fail hoyeche.");
                     return;
                 }
 
                 goToStep(3);
             } catch (err) {
-                alert("OTP ভেরিফিকেশন এরর: " + err.message);
+                alert("Verification error: " + err.message);
             } finally {
                 if (btn) {
                     btn.disabled = false;
-                    btn.innerText = "Verify Code";
+                    btn.innerText = "Verify Phone & Email";
                 }
             }
         }
