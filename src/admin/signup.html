@@ -258,14 +258,22 @@
         let signupData = {};
         let currentSelectedPlan = "Professional";
 
+        let lockedPlanFromUrl = null;
+
         window.addEventListener('DOMContentLoaded', () => {
             const urlParams = new URLSearchParams(window.location.search);
             const planParam = urlParams.get('plan');
+            const validPlans = ['Starter', 'Professional', 'Enterprise'];
+
             if (planParam) {
-                selectPlanTier(planParam);
-            } else {
-                selectPlanTier(currentSelectedPlan);
+                const matched = validPlans.find(p => p.toLowerCase() === planParam.trim().toLowerCase());
+                if (matched) {
+                    lockedPlanFromUrl = matched;
+                    selectPlanTier(matched);
+                    return;
+                }
             }
+            selectPlanTier(currentSelectedPlan);
         });
 
         function togglePassEye(inputId, btn) {
@@ -284,8 +292,10 @@
         function goToStep(step) {
             const card = document.getElementById('signupBox');
             if (card) {
-                card.classList.toggle('max-w-2xl', step === 4);
-                card.classList.toggle('max-w-md', step !== 4);
+                // Shudhu 1-ta plan lock thakle box-ta sundor center (max-w-md) thakbe
+                const useWideBox = (step === 4 && !lockedPlanFromUrl);
+                card.classList.toggle('max-w-2xl', useWideBox);
+                card.classList.toggle('max-w-md', !useWideBox);
             }
 
             ['viewStep1', 'viewStep2', 'viewStep3', 'viewStep4', 'viewStep5'].forEach((id, idx) => {
@@ -477,18 +487,40 @@
             plans.forEach(p => {
                 const card = document.getElementById('card' + p);
                 const label = document.getElementById('label' + p);
-                if (!card || !label) return;
+                if (!card) return;
+
+                // Homepage theke plan select kore asle baki du-to plan hide hoye jabe
+                if (lockedPlanFromUrl && p !== lockedPlanFromUrl) {
+                    card.classList.add('hidden');
+                    return;
+                }
+
+                card.classList.remove('hidden');
 
                 if (p === matched) {
                     card.className = "border-2 border-brand-red rounded-xl p-4 space-y-2 flex flex-col justify-between bg-white shadow-md relative cursor-pointer transition-all";
-                    label.className = "text-[10px] font-bold text-brand-red block text-center py-1";
-                    label.innerText = "Active Choice";
+                    if (label) {
+                        label.className = "text-[10px] font-bold text-brand-red block text-center py-1";
+                        label.innerText = lockedPlanFromUrl ? "Selected Plan" : "Active Choice";
+                    }
                 } else {
                     card.className = "border-2 border-border-line rounded-xl p-4 space-y-2 flex flex-col justify-between cursor-pointer transition-all hover:border-brand-red/60";
-                    label.className = "text-[10px] font-bold text-text-muted block text-center py-1";
-                    label.innerText = "Click to Select";
+                    if (label) {
+                        label.className = "text-[10px] font-bold text-text-muted block text-center py-1";
+                        label.innerText = "Click to Select";
+                    }
                 }
             });
+
+            // Shudhu 1-ta card dekhale grid-ta 1-column kore majhkhane bosabe
+            if (lockedPlanFromUrl) {
+                const selectedCard = document.getElementById('card' + lockedPlanFromUrl);
+                const gridParent = selectedCard?.parentElement;
+                if (gridParent) {
+                    gridParent.classList.remove('md:grid-cols-3', 'sm:grid-cols-3', 'grid-cols-3');
+                    gridParent.classList.add('grid-cols-1', 'max-w-xs', 'mx-auto');
+                }
+            }
         }
 
         async function confirmChosenPlan() {

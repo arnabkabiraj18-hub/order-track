@@ -853,5 +853,89 @@
 
 document.addEventListener('DOMContentLoaded', loadDynamicPricing);
 </script>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const planOrder = ['Starter', 'Professional', 'Enterprise'];
+        const planItems = [];
+
+        // 3-te Select button ar tader parent card khuje ber kora
+        document.querySelectorAll('button, a').forEach(btn => {
+            const text = (btn.innerText || '').trim().toLowerCase();
+            const matchedPlan = planOrder.find(p => text.includes('select ' + p.toLowerCase()));
+            if (!matchedPlan) return;
+
+            let card = btn.parentElement;
+            while (card && card !== document.body) {
+                const heading = card.querySelector('h2, h3, h4');
+                if (heading && heading.innerText.trim().toLowerCase().includes(matchedPlan.toLowerCase())) {
+                    break;
+                }
+                card = card.parentElement;
+            }
+
+            if (card && card !== document.body && !planItems.some(x => x.plan === matchedPlan)) {
+                planItems.push({ plan: matchedPlan, card, btn });
+            }
+        });
+
+        function setActivePlanCard(selectedPlan) {
+            planItems.forEach(({ plan, card, btn }) => {
+                const isActive = plan === selectedPlan;
+
+                // Purono fixed border/bg class conflict sorano
+                card.classList.remove('border-brand-red', 'border-primary', 'border-red-700', 'border-red-800', 'border-2', 'shadow-xl', 'shadow-lg');
+                btn.classList.remove('bg-brand-red', 'bg-primary', 'bg-red-700', 'bg-red-800', 'bg-slate-800', 'bg-gray-800', 'bg-slate-900');
+
+                card.style.cursor = 'pointer';
+                card.style.transition = 'all 0.2s ease';
+
+                if (isActive) {
+                    card.style.border = '2px solid #8b1e2f';
+                    card.style.boxShadow = '0 12px 28px rgba(139, 30, 47, 0.14)';
+                    card.style.backgroundColor = '#ffffff';
+                    btn.style.backgroundColor = '#8b1e2f';
+                    btn.style.color = '#ffffff';
+                } else {
+                    card.style.border = '1px solid #e5e7eb';
+                    card.style.boxShadow = 'none';
+                    btn.style.backgroundColor = '#2b2d3c';
+                    btn.style.color = '#ffffff';
+                }
+            });
+        }
+
+        function goToSignupWithPlan(plan) {
+            localStorage.setItem('selectedPlan', plan);
+            const signupPath = window.location.protocol === 'file:'
+                ? 'signup.html'
+                : '/src/admin/signup.html';
+            window.location.href = `${signupPath}?plan=${encodeURIComponent(plan)}`;
+        }
+
+        planItems.forEach(({ plan, card, btn }) => {
+            // Card-e click korle red highlight box oi card-e shift hobe
+            card.addEventListener('click', (e) => {
+                if (e.target === btn || btn.contains(e.target)) return;
+                setActivePlanCard(plan);
+            });
+
+            // Select button-e click korle highlight hoye direct Signup page-e jabe
+            btn.removeAttribute('onclick');
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setActivePlanCard(plan);
+                goToSignupWithPlan(plan);
+            });
+        });
+
+        // Page prothom load hole default highlight (Professional) thakbe, click korlei change hobe
+        if (planItems.length > 0) {
+            const saved = localStorage.getItem('selectedPlan');
+            const initial = planOrder.includes(saved) ? saved : 'Professional';
+            setActivePlanCard(initial);
+        }
+    });
+</script>
 </body>
 </html>
