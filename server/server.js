@@ -25,8 +25,17 @@ async function ensureAuthColumns() {
         await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS logo_url TEXT;`);
         await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS fssai_no TEXT;`);
         await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS trade_license TEXT;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS gstin TEXT;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5,2) DEFAULT 5.0;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS charge_gst BOOLEAN DEFAULT FALSE;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS service_charge_enabled BOOLEAN DEFAULT FALSE;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS service_charge_percent NUMERIC(5,2) DEFAULT 5.0;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS packaging_enabled BOOLEAN DEFAULT TRUE;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS packaging_fee NUMERIC(10,2) DEFAULT 15.0;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS address TEXT;`);
+        await pool.query(`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS upi_id TEXT;`);
         await pool.query(`ALTER TABLE restaurant_users ADD COLUMN IF NOT EXISTS quick_pin_hash TEXT;`);
-        console.log("✅ Auth & Restaurant columns verified.");
+        console.log("✅ Auth & Restaurant Settings columns verified.");
     } catch (e) {
         console.error("⚠️ Schema check warning:", e.message);
     }
@@ -521,6 +530,111 @@ app.post('/api/restaurant/register', async (req, res) => {
     } catch (err) {
         console.error("Registration Error:", err);
         res.status(500).json({ error: "Registration failed." });
+    }
+});
+
+// ১. রেস্টুরেন্টের সব সেটিংস ও আসল সাবস্ক্রিপশন ডেটা লোড করা
+app.get('/api/restaurant/settings', async (req, res) => {
+    const restId = String(req.headers['x-restaurant-id'] || req.query.restaurantId || '').trim();
+    if (!restId) {
+        return res.status(400).json({ error: "Restaurant ID পাওয়া যায়নি!" });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT id, name, logo_url, phone, email, fssai_no, trade_license,
+                    gstin, gst_rate, charge_gst, service_charge_enabled, service_charge_percent,
+                    packaging_enabled, packaging_fee, address, upi_id,
+                    assigned_plan, subscription_status, plan_expires_at
+             FROM restaurants
+             WHERE id = $1
+             LIMIT 1`,
+            [restId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: "রেস্টুরেন্ট খুঁজে পাওয়া যায়নি!" });
+        }
+
+        res.json({ success: true, restaurant: result.rows[0] });
+    } catch (err) {
+        console.error("❌ Fetch Settings Error:", err.message);
+        res.status(500).json({ error: "সেটিংস লোড করতে সমস্যা হয়েছে।" });
+    }
+});
+
+// ২. রেস্টুরেন্টের ব্র্যান্ডিং, লোগো, FSSAI, Trade License, GST, Address, UPI সেভ করা
+app.put('/api/restaurant/settings', async (req, res) => {
+    const restId = String(req.headers['x-restaurant-id'] || req.body.restaurantId || '').trim();
+    if (!restId) {
+        return res.status(400).json({ error: "Restaurant ID পাওয়া যায়নি!" });
+    }
+
+    const name = String(req.body.name || '').trim();
+    const logo_url = String(req.body.logo_url || '').trim();
+    const phone = String(req.body.phone || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const fssai_no = String(req.body.fssai_no || '').replace(/\D/g, '').slice(0, 14);
+    const trade_license = String(req.body.trade_license || '').trim();
+    const gstin = String(req.body.gstin || '').trim().toUpperCase().slice(0, 15);
+    const gst_rate = parseFloat(req.body.gst_rate ?? 5.0) || 0;
+    const charge_gst = Boolean(req.body.charge_gst);
+    const service_charge_enabled = Boolean(req.body.service_charge_enabled);
+    const service_charge_percent = parseFloat(req.body.service_charge_percent ?? 5.0) || 0;
+    const packaging_enabled = Boolean(req.body.packaging_enabled);
+    const packaging_fee = parseFloat(req.body.packaging_fee ?? 15.0) || 0;
+    const address = String(req.body.address || '').trim();
+    const upi_id = String(req.body.upi_id || '').trim();
+
+    if (!name) {
+        return res.status(400).json({ error: "রেস্টুরেন্টের নাম খালি রাখা যাবে না!" });
+    }
+    if (fssai_no && fssai_no.length !== 14) {
+        return res.status(400).json({ error: "FSSAI লাইসেন্স নম্বর অবশ্যই ১৪ সংখ্যার হতে হবে!" });
+    }
+
+    try {
+        const result = await pool.query(
+            `UPDATE restaurants
+             SET name = $1,
+                 logo_url = $2,
+                 phone = $3,
+                 email = $4,
+                 fssai_no = $5,
+                 trade_license = $6,
+                 gstin = $7,
+                 gst_rate = $8,
+                 charge_gst = $9,
+                 service_charge_enabled = $10,
+                 service_charge_percent = $11,
+                 packaging_enabled = $12,
+                 packaging_fee = $13,
+                 address = $14,
+                 upi_id = $15
+             WHERE id = $16
+             RETURNING id, name, logo_url, phone, email, fssai_no, trade_license,
+                       gstin, gst_rate, charge_gst, service_charge_enabled, service_charge_percent,
+                       packaging_enabled, packaging_fee, address, upi_id,
+                       assigned_plan, subscription_status, plan_expires_at`,
+            [
+                name, logo_url || null, phone, email, fssai_no || null, trade_license || null,
+                gstin || null, gst_rate, charge_gst, service_charge_enabled, service_charge_percent,
+                packaging_enabled, packaging_fee, address || null, upi_id || null, restId
+            ]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: "রেস্টুরেন্ট খুঁজে পাওয়া যায়নি!" });
+        }
+
+        res.json({
+            success: true,
+            message: "✅ রেস্টুরেন্টের সব তথ্য ও GST সেটিংস সেভ হয়েছে!",
+            restaurant: result.rows[0]
+        });
+    } catch (err) {
+        console.error("❌ Update Settings Error:", err.message);
+        res.status(500).json({ error: "সেটিংস সেভ করতে সমস্যা হয়েছে: " + err.message });
     }
 });
 

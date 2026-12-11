@@ -1159,23 +1159,6 @@
             return regex.test((gstin || '').trim().toUpperCase());
         }
 
-        function verifyAdminGstin() {
-            const val = document.getElementById('brandGstinInput').value.trim().toUpperCase();
-            const badge = document.getElementById('adminGstinBadge');
-            const isChargeChecked = document.getElementById('settingsChargeGstCheckbox').checked;
-
-            if (checkValidGstin(val)) {
-                badge.className = "text-[10px] px-2 py-0.5 rounded font-bold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300";
-                badge.innerText = isChargeChecked ? "✓ Verified (5% Active)" : "✓ Verified (0% - Not Charged)";
-            } else if (val.length === 0) {
-                badge.className = "text-[10px] px-2 py-0.5 rounded font-bold uppercase bg-gray-200 text-gray-700";
-                badge.innerText = "No GST (0%)";
-            } else {
-                badge.className = "text-[10px] px-2 py-0.5 rounded font-bold uppercase bg-red-100 text-error border border-error/30";
-                badge.innerText = "Invalid GSTIN";
-            }
-        }
-
         function switchAdminTab(tabId, btn) {
             document.querySelectorAll('.tab-view').forEach(t => t.classList.add('hidden'));
             document.querySelectorAll('.nav-item-btn').forEach(b => {
@@ -1249,46 +1232,267 @@
             } catch(e) {}
         }
 
-        async function saveBrandingSettings() {
-            const name = document.getElementById('brandNameInput').value.trim();
-            const logo = document.getElementById('brandLogoInput').value.trim();
-            const address = document.getElementById('brandAddressInput').value.trim();
-            const phone = document.getElementById('brandPhoneInput').value.trim();
-            const email = document.getElementById('brandEmailInput').value.trim();
-            const gstin = document.getElementById('brandGstinInput').value.trim().toUpperCase();
-            const upi_id = document.getElementById('brandUpiInput').value.trim();
-            const fssai_lic_no = document.getElementById('settingsFssaiInput').value.trim();
-            const trade_reg_no = document.getElementById('settingsRegNoInput').value.trim();
-            const gst_rate = parseFloat(document.getElementById('restoGstRate').value) || 5.0;
-            const charge_gst_to_customer = document.getElementById('settingsChargeGstCheckbox').checked;
-            const enable_service_charge = document.getElementById('settingsEnableServiceCharge').checked;
-            const service_charge_percent = parseFloat(document.getElementById('settingsServiceChargePercent').value) || 0;
-            const enable_packaging = document.getElementById('settingsEnablePackaging').checked;
-            const packaging_fee = parseFloat(document.getElementById('settingsPackagingFee').value) || 0;
+        // ============================================================
+        // Restaurant Settings Load, GST Check, Save & Live Plan Card
+        // ============================================================
+        function getAdminRestId() {
+            return (
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '')
+            );
+        }
 
-            if (gstin.length > 0 && !checkValidGstin(gstin)) {
-                alert("⚠️ দেওয়া GSTIN নম্বরটি সঠিক ভারত সরকারের ফরম্যাট অনুযায়ী নয়!");
+        function getAdminApiBase() {
+            return typeof API_BASE_URL !== 'undefined' && API_BASE_URL
+                ? API_BASE_URL
+                : "https://order-track-qibw.onrender.com";
+        }
+
+        // ১৫-অক্ষরের আসল ভারতীয় GSTIN ফরম্যাট চেক
+        function verifyAdminGstin() {
+            const gstInput = document.getElementById('brandGstinInput');
+            const badge = document.getElementById('adminGstinBadge');
+            const chargeCheckbox = document.getElementById('settingsChargeGstCheckbox');
+            if (!gstInput || !badge) return false;
+
+            const val = gstInput.value.trim().toUpperCase();
+            gstInput.value = val;
+
+            const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+            if (!val) {
+                badge.innerText = 'Unverified';
+                badge.className = 'text-[10px] px-2 py-0.5 rounded font-bold uppercase bg-gray-200 text-gray-700';
+                return false;
+            }
+
+            if (gstRegex.test(val)) {
+                badge.innerText = 'Valid GSTIN ✓';
+                badge.className = 'text-[10px] px-2 py-0.5 rounded font-bold uppercase bg-emerald-100 text-emerald-800';
+                return true;
+            } else {
+                badge.innerText = 'Invalid Format';
+                badge.className = 'text-[10px] px-2 py-0.5 rounded font-bold uppercase bg-red-100 text-red-700';
+                if (chargeCheckbox && val.length === 15) {
+                    chargeCheckbox.checked = false;
+                }
+                return false;
+            }
+        }
+
+        // ডানদিকের Active Subscription Plan কার্ডে ডাটাবেজের আসল ডেটা দেখানো
+        function renderLiveSubscriptionCard(rest) {
+            const planCatalog = {
+                Starter: {
+                    title: 'Starter Tier',
+                    priceText: '₹399 / year • Essential POS',
+                    features: ['5 Staff Devices', 'Up to 50 Menu Items', 'Digital QR Standees', 'Daily Revenue Reports']
+                },
+                Professional: {
+                    title: 'Professional Tier',
+                    priceText: '₹999 / year • Full Hub Access',
+                    features: ['15 Waiter Devices', '4 Kitchen KDS', 'Unlimited Menu & Modifiers', '360° Floor Heatmap Radar', 'Split Cash/UPI POS', 'WhatsApp Daily Summary']
+                },
+                Enterprise: {
+                    title: 'Enterprise Tier',
+                    priceText: '₹2,999 / year • Multi-Branch Scale',
+                    features: ['50+ Staff Devices', 'Multi-Branch Central Ledger', 'Custom ERP & Tally Bridge', 'Dedicated Operations Manager', 'Unlimited KDS & QR', 'Priority 24/7 Support']
+                }
+            };
+
+            const rawPlan = String(rest.assigned_plan || localStorage.getItem('userPlan') || 'Professional');
+            const planKey = Object.keys(planCatalog).find(k => k.toLowerCase() === rawPlan.toLowerCase()) || 'Professional';
+            const planInfo = planCatalog[planKey];
+
+            const tierEl = document.getElementById('cardPlanTierName');
+            const expiryEl = document.getElementById('cardPlanExpiryDate');
+            const statusBadge = document.getElementById('planStatusBadge');
+
+            if (tierEl) {
+                tierEl.innerText = planInfo.title;
+                if (tierEl.nextElementSibling) {
+                    tierEl.nextElementSibling.innerText = planInfo.priceText;
+                }
+            }
+
+            let isExpired = false;
+            let daysLeftText = '';
+
+            if (rest.plan_expires_at) {
+                const expDate = new Date(rest.plan_expires_at);
+                const now = new Date();
+                const diffDays = Math.ceil((expDate - now) / (1000 * 60 * 60 * 24));
+                isExpired = diffDays <= 0;
+
+                const formatted = expDate.toLocaleDateString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric'
+                });
+                daysLeftText = isExpired ? `${formatted} (Expired)` : `${formatted} (${diffDays} days left)`;
+            } else {
+                daysLeftText = 'Trial Active';
+            }
+
+            if (expiryEl) expiryEl.innerText = daysLeftText;
+
+            const status = isExpired ? 'EXPIRED' : String(rest.subscription_status || 'ACTIVE').toUpperCase();
+            if (statusBadge) {
+                statusBadge.innerText = status;
+                statusBadge.className = status === 'ACTIVE'
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-bold px-2.5 py-0.5 rounded-full'
+                    : 'bg-red-50 text-red-700 border border-red-300 text-[10px] font-bold px-2.5 py-0.5 rounded-full';
+            }
+
+            // ফিচার লিস্ট আপডেট
+            const planCard = statusBadge?.closest('.border-2');
+            const featureGrid = planCard?.querySelector('.grid.grid-cols-2');
+            if (featureGrid) {
+                featureGrid.innerHTML = planInfo.features
+                    .map(f => `<span class="flex items-center gap-1"><span class="text-emerald-700 font-bold">✓</span> ${f}</span>`)
+                    .join('');
+            }
+        }
+
+        // সার্ভার থেকে সেটিংস লোড করে সব ইনপুটে বসানো
+        async function loadRestaurantSettings() {
+            const restId = getAdminRestId();
+            if (!restId) return;
+
+            try {
+                const res = await fetch(`${getAdminApiBase()}/api/restaurant/settings`, {
+                    headers: { 'x-restaurant-id': restId }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.restaurant) return;
+
+                const r = data.restaurant;
+                const defaultLogo = "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=120";
+                const logoUrl = r.logo_url || localStorage.getItem('CV_DEVICE_REST_LOGO') || defaultLogo;
+
+                if (document.getElementById('brandLogoInput')) document.getElementById('brandLogoInput').value = r.logo_url || '';
+                if (document.getElementById('settingsLogoPreview')) document.getElementById('settingsLogoPreview').src = logoUrl;
+                if (document.getElementById('brandNameInput')) document.getElementById('brandNameInput').value = r.name || '';
+                if (document.getElementById('brandPhoneInput')) document.getElementById('brandPhoneInput').value = r.phone || '';
+                if (document.getElementById('brandEmailInput')) document.getElementById('brandEmailInput').value = r.email || '';
+                if (document.getElementById('settingsFssaiInput')) document.getElementById('settingsFssaiInput').value = r.fssai_no || '';
+                if (document.getElementById('settingsRegNoInput')) document.getElementById('settingsRegNoInput').value = r.trade_license || '';
+                if (document.getElementById('brandGstinInput')) document.getElementById('brandGstinInput').value = r.gstin || '';
+                if (document.getElementById('restoGstRate')) document.getElementById('restoGstRate').value = r.gst_rate ?? 5.0;
+                if (document.getElementById('settingsChargeGstCheckbox')) document.getElementById('settingsChargeGstCheckbox').checked = Boolean(r.charge_gst);
+                if (document.getElementById('settingsEnableServiceCharge')) document.getElementById('settingsEnableServiceCharge').checked = Boolean(r.service_charge_enabled);
+                if (document.getElementById('settingsServiceChargePercent')) document.getElementById('settingsServiceChargePercent').value = r.service_charge_percent ?? 5;
+                if (document.getElementById('settingsEnablePackaging')) document.getElementById('settingsEnablePackaging').checked = r.packaging_enabled !== false;
+                if (document.getElementById('settingsPackagingFee')) document.getElementById('settingsPackagingFee').value = r.packaging_fee ?? 15;
+                if (document.getElementById('brandAddressInput')) document.getElementById('brandAddressInput').value = r.address || '';
+                if (document.getElementById('brandUpiInput')) document.getElementById('brandUpiInput').value = r.upi_id || '';
+
+                // লোকাল স্টোরেজেও আপডেট রাখবে যাতে Billing ও Menu পেজ সাথে সাথে পায়
+                if (r.name) localStorage.setItem('CV_DEVICE_REST_NAME', r.name);
+                if (r.logo_url) localStorage.setItem('CV_DEVICE_REST_LOGO', r.logo_url);
+                if (r.assigned_plan) localStorage.setItem('userPlan', r.assigned_plan);
+
+                verifyAdminGstin();
+                renderLiveSubscriptionCard(r);
+            } catch (err) {
+                console.error('loadRestaurantSettings error:', err);
+            }
+        }
+
+        // Save Restaurant Details & GST বাটন
+        async function saveBrandingSettings() {
+            const restId = getAdminRestId();
+            if (!restId) {
+                alert("❌ Restaurant ID পাওয়া যায়নি! আবার লগইন করুন।");
                 return;
             }
 
-            if (fssai_lic_no.length > 0 && fssai_lic_no.length !== 14) {
-                alert("⚠️ FSSAI লাইসেন্স নম্বর অবশ্যই ১৪ সংখ্যার হতে হবে!");
+            const fssaiVal = (document.getElementById('settingsFssaiInput')?.value || '').replace(/\D/g, '');
+            const gstinVal = (document.getElementById('brandGstinInput')?.value || '').trim().toUpperCase();
+            const chargeGst = Boolean(document.getElementById('settingsChargeGstCheckbox')?.checked);
+
+            if (fssaiVal && fssaiVal.length !== 14) {
+                alert("❌ FSSAI License নম্বর দিলে অবশ্যই ১৪ সংখ্যার হতে হবে!");
                 return;
+            }
+            if (chargeGst && gstinVal && !verifyAdminGstin()) {
+                alert("❌ বিলে GST চার্জ করতে হলে সঠিক ১৫ অক্ষরের GSTIN নম্বর দিন!");
+                return;
+            }
+
+            const payload = {
+                name: document.getElementById('brandNameInput')?.value.trim() || '',
+                logo_url: document.getElementById('brandLogoInput')?.value.trim() || '',
+                phone: document.getElementById('brandPhoneInput')?.value.trim() || '',
+                email: document.getElementById('brandEmailInput')?.value.trim().toLowerCase() || '',
+                fssai_no: fssaiVal,
+                trade_license: document.getElementById('settingsRegNoInput')?.value.trim() || '',
+                gstin: gstinVal,
+                gst_rate: parseFloat(document.getElementById('restoGstRate')?.value || 5.0) || 0,
+                charge_gst: chargeGst,
+                service_charge_enabled: Boolean(document.getElementById('settingsEnableServiceCharge')?.checked),
+                service_charge_percent: parseFloat(document.getElementById('settingsServiceChargePercent')?.value || 0) || 0,
+                packaging_enabled: Boolean(document.getElementById('settingsEnablePackaging')?.checked),
+                packaging_fee: parseFloat(document.getElementById('settingsPackagingFee')?.value || 0) || 0,
+                address: document.getElementById('brandAddressInput')?.value.trim() || '',
+                upi_id: document.getElementById('brandUpiInput')?.value.trim() || ''
+            };
+
+            if (!payload.name) {
+                alert("❌ রেস্টুরেন্টের নাম দেওয়া বাধ্যতামূলক!");
+                return;
+            }
+
+            const saveBtn = document.querySelector('button[onclick="saveBrandingSettings()"]');
+            const origHtml = saveBtn ? saveBtn.innerHTML : '';
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.innerText = "Saving...";
             }
 
             try {
-                await fetch(`${API_BASE_URL}/api/branding`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json', 'x-restaurant-id': RESTAURANT_ID },
-                    body: JSON.stringify({
-                        name, logo, address, phone, email, gstin, upi_id, gst_rate,
-                        fssai_lic_no, trade_reg_no, charge_gst_to_customer,
-                        enable_service_charge, service_charge_percent, enable_packaging, packaging_fee
-                    })
+                const res = await fetch(`${getAdminApiBase()}/api/restaurant/settings`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-restaurant-id': restId
+                    },
+                    body: JSON.stringify(payload)
                 });
-                alert("🎉 Master Legal, Tax & Restaurant Details Saved!");
-            } catch(e) { alert("Failed to save settings."); }
+
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert("❌ " + (data.error || "সেটিংস সেভ হয়নি!"));
+                    return;
+                }
+
+                localStorage.setItem('CV_DEVICE_REST_NAME', payload.name);
+                if (payload.logo_url) localStorage.setItem('CV_DEVICE_REST_LOGO', payload.logo_url);
+                localStorage.setItem('CV_POS_CHARGES', JSON.stringify({
+                    gstPercent: payload.charge_gst ? payload.gst_rate : 0,
+                    servicePercent: payload.service_charge_enabled ? payload.service_charge_percent : 0,
+                    packagingFee: payload.packaging_enabled ? payload.packaging_fee : 0
+                }));
+
+                alert(data.message || "✅ সব তথ্য সফলভাবে সেভ হয়েছে!");
+                await loadRestaurantSettings();
+            } catch (err) {
+                console.error('saveBrandingSettings error:', err);
+                alert("❌ সার্ভার এরর: " + err.message);
+            } finally {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerHTML = origHtml;
+                }
+            }
         }
+
+        // পেজ লোড হলেই অটো সেটিংস ও সাবস্ক্রিপশন লোড হবে
+        window.addEventListener('DOMContentLoaded', () => {
+            loadRestaurantSettings();
+        });
 
         async function fetchStaffPins() {
     try {
