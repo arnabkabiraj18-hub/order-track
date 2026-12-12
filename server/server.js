@@ -605,20 +605,28 @@ app.get('/api/restaurant/settings', async (req, res) => {
 app.get('/api/categories', async (req, res) => {
     const restId = String(req.headers['x-restaurant-id'] || req.query.restaurantId || '').trim();
     if (!restId) {
-        return res.status(400).json({ error: "Restaurant ID পাওয়া যায়নি!" });
+        return res.status(400).json({ error: "Restaurant ID pawa jayni!" });
     }
 
     try {
         const result = await pool.query(
-            `SELECT id, name FROM menu_categories
-             WHERE restaurant_id = $1
-             ORDER BY name ASC`,
+            `SELECT DISTINCT ON (LOWER(BTRIM(name))) name
+             FROM (
+                 SELECT name FROM menu_categories WHERE restaurant_id = $1 AND BTRIM(COALESCE(name, '')) <> ''
+                 UNION ALL
+                 SELECT category AS name FROM menu_items WHERE restaurant_id = $1 AND BTRIM(COALESCE(category, '')) <> ''
+             ) combined
+             ORDER BY LOWER(BTRIM(name)), name ASC`,
             [restId]
         );
-        res.json({ success: true, categories: result.rows });
+
+        res.json({
+            success: true,
+            categories: result.rows.map(r => ({ name: r.name }))
+        });
     } catch (err) {
         console.error("❌ Fetch Categories Error:", err.message);
-        res.status(500).json({ error: "ক্যাটাগরি লোড করা যায়নি।" });
+        res.status(500).json({ error: "Category load kora jayni." });
     }
 });
 
@@ -1900,45 +1908,128 @@ app.patch('/api/combos/:id', verifySubscription, async (req, res) => {
     }
 });
 
+async function updateComboHandler(req, res) {
+    try {
+        const { id } = req.params;
+        const restaurantId = String(
+            req.headers['x-restaurant-id'] ||
+            req.body?.restaurantId ||
+            req.query?.restaurantId ||
+            req.restaurantId ||
+            ''
+        ).trim();
+
+        if (!restaurantId) {
+            return res.status(400).json({ error: "Restaurant ID pawa jayni!" });
+        }
+
+        // active / available / isAvailable / enabled — je naam-ei pathak na keno dhore nebe
+        let availVal = undefined;
+        if (req.body.active !== undefined) availVal = req.body.active;
+        else if (req.body.available !== undefined) availVal = req.body.available;
+        else if (req.body.isAvailable !== undefined) availVal = req.body.isAvailable;
+        else if (req.body.is_active !== undefined) availVal = req.body.is_active;
+        else if (req.body.enabled !== undefined) availVal = req.body.enabled;
+
+        const fields = [];
+        const values = [];
+        let idx = 1;
+
+        const incomingName = req.body.title ?? req.body.name;
+        if (incomingName !== undefined && String(incomingName).trim() !== '') {
+            fields.push(`name = $${idx++}`);
+            values.push(String(incomingName).trim().replace(/\s+/g, ' '));
+        }
+
+        const incomingPrice = req.body.offer_price ?? req.body.price;
+        if (incomingPrice !== undefined && !Number.isNaN(Number(incomingPrice))) {
+            fields.push(`price = $${idx++}`);
+            values.push(Number(incomingPrice));
+        }
+
+        const incomingMrp = req.body.mrp ?? req.body.original_price;
+        if (incomingMrp !== undefined && !Number.isNaN(Number(incomingMrp))) {
+            fields.push(`original_price = $${idx++}`);
+            values.push(Number(incomingMrp));
+        }
+
+        if (req.body.description !== undefined) {
+            fields.push(`description = $${idx++}`);
+            values.push(String(req.body.description || '').trim() || null);
+        }
+
+        if (availVal !== undefined) {
+            const boolVal = (availVal === true || availVal === 'true' || availVal === 1 || availVal === '1');
+            fields.push(`available = $${idx++}`);
+            values.push(boolVal);
+        }
+
+        let result;
+        if (fields.length === 0) {
+            // Jodi kono body chara direct toggle call ase, tahole automatic flip korbe (true <-> false)
+            result = await pool.query(
+                `UPDATE menu_combos
+                 SET available = NOT COALESCE(available, TRUE)
+                 WHERE id::text = $1::text AND restaurant_id = $2
+                 RETURNING *`,
+                [id, restaurantId]
+            );
+        } else {
+            values.push(id);
+            const idParam = idx++;
+            values.push(restaurantId);
+            const restParam = idx++;
+
+            result = await pool.query(
+                `UPDATE menu_combos
+                 SET ${fields.join(', ')}
+                 WHERE id::text = $${idParam}::text AND restaurant_id = $${restParam}
+                 RETURNING *`,
+                values
+            );
+        }
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({ error: "Combo pawa jayni!" });
+        }
+
+        const formatted = formatComboRow(result.rows[0]);
+        res.json({ success: true, combo: formatted, data: formatted });
+    } catch (err) {
+        console.error("❌ Update Combo Error:", err.message);
+        res.status(500).json({ error: "Combo update kora jayni: " + err.message });
+    }
+}
+
+app.patch('/api/combos/:id', verifySubscription, updateComboHandler);
+app.put('/api/combos/:id', verifySubscription, updateComboHandler);
+app.patch('/api/combos/:id/toggle', verifySubscription, updateComboHandler);
+app.put('/api/combos/:id/toggle', verifySubscription, updateComboHandler);
+
 app.delete('/api/combos/:id', verifySubscription, async (req, res) => {
     try {
         const { id } = req.params;
-        const restaurantId = String(req.headers['x-restaurant-id'] || req.restaurantId || '').trim();
+        const restaurantId = String(
+            req.headers['x-restaurant-id'] ||
+            req.query?.restaurantId ||
+            req.restaurantId ||
+            ''
+        ).trim();
 
         const result = await pool.query(
-            `DELETE FROM menu_combos WHERE id = $1 AND restaurant_id = $2 RETURNING id`,
+            `DELETE FROM menu_combos WHERE id::text = $1::text AND restaurant_id = $2 RETURNING id`,
             [id, restaurantId]
         );
 
         if (result.rowCount === 0) {
-            return res.status(404).json({ error: "Combo পাওয়া যায়নি!" });
+            return res.status(404).json({ error: "Combo pawa jayni!" });
         }
-        res.json({ success: true, message: "Combo ডিলিট করা হয়েছে!" });
+        res.json({ success: true, message: "Combo delete kora hoyeche!" });
     } catch (err) {
         console.error("❌ Delete Combo Error:", err.message);
-        res.status(500).json({ error: "Combo ডিলিট করা যায়নি।" });
+        res.status(500).json({ error: "Combo delete kora jayni." });
     }
 });
-
-async function handleGetSalesHistory(req, res) {
-    try {
-        const requestedDays = parseInt(req.query.days) || 30;
-        const maxPlanDays = req.planLimits?.dataMonths === -1 ? 3650 : (req.planLimits?.dataMonths || 1) * 30;
-        const effectiveDays = Math.min(requestedDays, maxPlanDays);
-
-        const result = await pool.query(
-            `SELECT * FROM sales_invoices 
-             WHERE restaurant_id = $1 AND created_at >= NOW() - ($2 || ' days')::INTERVAL
-             ORDER BY created_at DESC`,
-            [req.restaurantId, effectiveDays]
-        );
-
-        res.json(result.rows);
-    } catch (err) {
-        console.error('Sales history error:', err);
-        res.status(500).json({ error: "Failed to fetch sales history." });
-    }
-}
 
 app.get('/api/sales/history', verifySubscription, handleGetSalesHistory);
 app.get('/api/sales', verifySubscription, handleGetSalesHistory);
