@@ -1914,38 +1914,110 @@ if (!window._adminFloorTimerStarted) {
         }
 
         async function saveNewComboPackage() {
-            const name = document.getElementById('comboNameInput').value.trim();
-            const price = parseFloat(document.getElementById('comboPriceInput').value) || 0;
-            const mrp = parseFloat(document.getElementById('comboMrpInput').value) || price;
-            const desc = document.getElementById('comboDescInput').value.trim();
+            const nameEl = document.getElementById('comboNameInput');
+            const priceEl = document.getElementById('comboPriceInput');
+            const mrpEl = document.getElementById('comboMrpInput');
+            const descEl = document.getElementById('comboDescInput');
+
+            const name = (nameEl?.value || '').trim().replace(/\s+/g, ' ');
+            const price = parseFloat(priceEl?.value) || 0;
+            const mrp = parseFloat(mrpEl?.value) || price;
+            const desc = (descEl?.value || '').trim();
 
             const selectedDishes = [];
             document.querySelectorAll('.combo-dish-check:checked').forEach(cb => {
-                selectedDishes.push(cb.value);
+                if (cb.value) selectedDishes.push(cb.value);
             });
 
-            if (!name || price <= 0 || selectedDishes.length < 2) {
-                alert("কম্বোর জন্য অন্তত ২টি খাবার নির্বাচন করুন এবং সঠিক দাম দিন!");
+            if (!name) {
+                alert("⚠️ কম্বোর নাম লিখুন!");
+                nameEl?.focus();
+                return;
+            }
+            if (price <= 0) {
+                alert("⚠️ কম্বোর সঠিক অফার দাম দিন!");
+                priceEl?.focus();
+                return;
+            }
+            if (selectedDishes.length < 2) {
+                alert("⚠️ কম্বোর জন্য অন্তত ২টি খাবার নির্বাচন করুন!");
                 return;
             }
 
+            const apiBase = (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
+                (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
+                    ? API_BASE_URL
+                    : "https://order-track-qibw.onrender.com");
+
+            const restId = (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
+
+            if (!restId) {
+                alert("❌ Restaurant ID পাওয়া যায়নি! আবার লগইন করুন।");
+                return;
+            }
+
+            const btn = document.querySelector('button[onclick="saveNewComboPackage()"]');
+            const origText = btn ? btn.innerText : 'Publish Combo';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = 'Publishing...';
+            }
+
             try {
-                await fetch(`${API_BASE_URL}/api/combos`, {
+                const headers = {
+                    'Content-Type': 'application/json',
+                    'x-restaurant-id': restId
+                };
+                const token = localStorage.getItem('token');
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+
+                const res = await fetch(`${apiBase}/api/combos`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'x-restaurant-id': RESTAURANT_ID },
+                    headers,
                     body: JSON.stringify({
                         title: name,
+                        name: name,
                         offer_price: price,
-                        mrp,
+                        price: price,
+                        mrp: mrp,
+                        original_price: mrp,
                         description: desc,
                         included_dishes: selectedDishes,
-                        active: true
+                        items: selectedDishes,
+                        active: true,
+                        available: true
                     })
                 });
-                closeCreateComboModal();
-                fetchCombos();
-                alert("🎉 নতুন কম্বো সফলভাবে তৈরি হয়েছে!");
-            } catch(e) { alert("Failed to save combo."); }
+
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert("❌ " + (data.error || `Combo publish হয়নি! (Error ${res.status})`));
+                    return;
+                }
+
+                // ফর্ম রিসেট
+                if (nameEl) nameEl.value = '';
+                if (priceEl) priceEl.value = '';
+                if (mrpEl) mrpEl.value = '';
+                if (descEl) descEl.value = '';
+                document.querySelectorAll('.combo-dish-check:checked').forEach(cb => { cb.checked = false; });
+
+                if (typeof closeCreateComboModal === 'function') closeCreateComboModal();
+                if (typeof fetchCombos === 'function') await fetchCombos();
+                alert("🎉 নতুন কম্বো সফলভাবে পাবলিশ হয়েছে!");
+            } catch (e) {
+                console.error('Publish Combo Error:', e);
+                alert("❌ সার্ভার কানেকশন এরর: " + e.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerText = origText;
+                }
+            }
         }
 
         function renderAdminCombos() {
@@ -3396,6 +3468,374 @@ window.renderTablesGrid = function(tablesData) {
             }, 15000);
         });
     </script>
+    <script>
+    (function initCustomCategoryFix() {
+        function getRestId() {
+            return (
+                (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '') ||
+                ''
+            );
+        }
+
+        function getApiBase() {
+            return (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
+                (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
+                    ? API_BASE_URL
+                    : "https://order-track-qibw.onrender.com");
+        }
+
+        function findCategoryElements() {
+            const input = document.querySelector('input[placeholder*="Type new category" i], input[placeholder*="new category" i]');
+            if (!input) return null;
+
+            const saveBtn = input.parentElement?.querySelector('button') || input.nextElementSibling;
+            const modalRoot = input.closest('[id*="modal" i], .fixed, form') || document;
+
+            // মডালের ভেতরের Category dropdown (<select>) খুঁজে বের করা
+            const selects = Array.from(modalRoot.querySelectorAll('select'));
+            const categorySelect =
+                selects.find(s => /cat/i.test(s.id || s.name || '')) ||
+                selects.find(s => Array.from(s.options).some(o => /mains|starter|beverage|dessert/i.test(o.text))) ||
+                selects[0] ||
+                null;
+
+            return { input, saveBtn, categorySelect };
+        }
+
+        function addOptionIfMissing(selectEl, catName, makeSelected = false) {
+            if (!selectEl || !catName) return;
+            const clean = String(catName).trim();
+            if (!clean) return;
+
+            const existing = Array.from(selectEl.options).find(
+                opt => opt.value.trim().toLowerCase() === clean.toLowerCase() || opt.text.trim().toLowerCase() === clean.toLowerCase()
+            );
+
+            if (existing) {
+                if (makeSelected) {
+                    selectEl.value = existing.value;
+                    selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                return;
+            }
+
+            const opt = document.createElement('option');
+            opt.value = clean;
+            opt.textContent = clean;
+            selectEl.appendChild(opt);
+
+            if (makeSelected) {
+                selectEl.value = clean;
+                selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+
+        function getLocalCats(restId) {
+            try {
+                const raw = localStorage.getItem(`OT_CUSTOM_CATEGORIES_${restId}`);
+                const arr = JSON.parse(raw || '[]');
+                return Array.isArray(arr) ? arr : [];
+            } catch {
+                return [];
+            }
+        }
+
+        function saveLocalCat(restId, catName) {
+            const list = getLocalCats(restId);
+            if (!list.some(c => c.toLowerCase() === catName.toLowerCase())) {
+                list.push(catName);
+                localStorage.setItem(`OT_CUSTOM_CATEGORIES_${restId}`, JSON.stringify(list));
+            }
+        }
+
+        async function loadSavedCategoriesIntoSelect() {
+            const els = findCategoryElements();
+            if (!els || !els.categorySelect) return;
+
+            const restId = getRestId();
+            if (!restId) return;
+
+            // আগে লোকাল ব্যাকআপ থেকে বসিয়ে দেবে
+            getLocalCats(restId).forEach(name => addOptionIfMissing(els.categorySelect, name, false));
+
+            // এরপর সার্ভার (PostgreSQL) থেকে আসল লিস্ট এনে সিঙ্ক করবে
+            try {
+                const res = await fetch(`${getApiBase()}/api/categories`, {
+                    headers: { 'x-restaurant-id': restId }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && Array.isArray(data.categories)) {
+                    data.categories.forEach(c => {
+                        const name = typeof c === 'string' ? c : c.name;
+                        if (name) {
+                            addOptionIfMissing(els.categorySelect, name, false);
+                            saveLocalCat(restId, name);
+                        }
+                    });
+                }
+            } catch (e) {
+                console.error('Load categories error:', e);
+            }
+        }
+
+        async function handleSaveNewCategory(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            const els = findCategoryElements();
+            if (!els) return;
+
+            const { input, saveBtn, categorySelect } = els;
+            const catName = (input.value || '').trim().replace(/\s+/g, ' ');
+
+            if (!catName) {
+                alert("দয়া করে নতুন ক্যাটাগরির নাম লিখুন!");
+                input.focus();
+                return;
+            }
+
+            // ড্রপডাউনে আগে থেকেই একই নাম আছে কিনা চেক
+            if (categorySelect) {
+                const alreadyInSelect = Array.from(categorySelect.options).some(
+                    o => o.value.trim().toLowerCase() === catName.toLowerCase() || o.text.trim().toLowerCase() === catName.toLowerCase()
+                );
+                if (alreadyInSelect) {
+                    alert(`"⚠️ "${catName}" ক্যাটাগরি আগে থেকেই লিস্টে আছে!`);
+                    addOptionIfMissing(categorySelect, catName, true);
+                    input.value = '';
+                    return;
+                }
+            }
+
+            const restId = getRestId();
+            if (!restId) {
+                alert("❌ Restaurant ID পাওয়া যায়নি! আবার লগইন করুন।");
+                return;
+            }
+
+            const origText = saveBtn ? saveBtn.innerText : 'Save';
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.innerText = 'Saving...';
+            }
+
+            try {
+                const res = await fetch(`${getApiBase()}/api/categories`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-restaurant-id': restId
+                    },
+                    body: JSON.stringify({ name: catName })
+                });
+
+                const data = await res.json().catch(() => ({}));
+
+                if (res.status === 409) {
+                    alert("⚠️ " + (data.error || "এই ক্যাটাগরি আগে থেকেই আছে!"));
+                    addOptionIfMissing(categorySelect, data.category?.name || catName, true);
+                    input.value = '';
+                    return;
+                }
+
+                if (!res.ok) {
+                    alert("❌ " + (data.error || "ক্যাটাগরি সেভ হয়নি!"));
+                    return;
+                }
+
+                const savedName = data.category?.name || catName;
+                saveLocalCat(restId, savedName);
+                addOptionIfMissing(categorySelect, savedName, true);
+                input.value = '';
+                alert(`✅ "${savedName}" ক্যাটাগরি সেভ হয়ে ড্রপডাউনে সিলেক্ট করা হয়েছে!`);
+            } catch (err) {
+                console.error('Save category error:', err);
+                alert("❌ সার্ভার এরর: " + err.message);
+            } finally {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerText = origText;
+                }
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const els = findCategoryElements();
+            if (els && els.saveBtn) {
+                // পুরনো কাজ না করা onclick সরিয়ে নতুন হ্যান্ডলার বসানো
+                els.saveBtn.type = 'button';
+                els.saveBtn.removeAttribute('onclick');
+                els.saveBtn.onclick = null;
+                els.saveBtn.addEventListener('click', handleSaveNewCategory);
+
+                // ইনপুটে Enter চাপলেও সেভ হবে
+                els.input.addEventListener('keydown', (ev) => {
+                    if (ev.key === 'Enter') handleSaveNewCategory(ev);
+                });
+            }
+            loadSavedCategoriesIntoSelect();
+        });
+    })();
+</script>
+<script>
+    (function initDuplicateDishGuard() {
+        let cachedMenuItems = [];
+        let editingOriginalNormName = '';
+
+        function normalizeDishName(str) {
+            return String(str || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        }
+
+        function getRestId() {
+            return (
+                (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '') ||
+                ''
+            );
+        }
+
+        function getApiBase() {
+            return (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
+                (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
+                    ? API_BASE_URL
+                    : "https://order-track-qibw.onrender.com");
+        }
+
+        function getDishNameInput() {
+            const modal = document.getElementById('dishModal');
+            if (!modal) return null;
+            return (
+                modal.querySelector('input[placeholder*="Dish Name" i]') ||
+                modal.querySelector('input[id*="dishName" i], input[id*="itemName" i]') ||
+                modal.querySelector('input[type="text"]')
+            );
+        }
+
+        function ensureWarningEl(nameInput) {
+            let warn = document.getElementById('dupDishNameWarning');
+            if (!warn && nameInput && nameInput.parentElement) {
+                warn = document.createElement('p');
+                warn.id = 'dupDishNameWarning';
+                warn.className = 'hidden text-[11px] font-bold text-red-600 mt-1';
+                nameInput.parentElement.appendChild(warn);
+            }
+            return warn;
+        }
+
+        async function refreshMenuCacheForGuard() {
+            const restId = getRestId();
+            if (!restId) return;
+            try {
+                const res = await fetch(`${getApiBase()}/api/menu`, {
+                    headers: { 'x-restaurant-id': restId }
+                });
+                const data = await res.json().catch(() => ({}));
+                const list = Array.isArray(data) ? data : (data.menu || data.items || data.data || []);
+                if (Array.isArray(list)) cachedMenuItems = list;
+            } catch (e) {
+                console.error('Duplicate guard menu fetch error:', e);
+            }
+        }
+
+        function findDuplicateDish(rawName) {
+            const norm = normalizeDishName(rawName);
+            if (!norm) return null;
+
+            const editKey = String(document.getElementById('editDishKey')?.value || '').trim();
+
+            // এডিট মোডে নিজের আগের নাম অপরিবর্তিত রাখলে ডুপ্লিকেট ধরবে না
+            if (editKey && editingOriginalNormName && norm === editingOriginalNormName) {
+                return null;
+            }
+
+            return cachedMenuItems.find(item => {
+                if (editKey && String(item.id) === editKey) return false;
+                return normalizeDishName(item.name || item.item_name) === norm;
+            }) || null;
+        }
+
+        function updateLiveDuplicateWarning() {
+            const nameInput = getDishNameInput();
+            if (!nameInput) return null;
+            const warn = ensureWarningEl(nameInput);
+            const dup = findDuplicateDish(nameInput.value);
+
+            if (dup) {
+                if (warn) {
+                    warn.innerText = `⚠️ "${dup.name}" আগে থেকেই মেনুতে আছে! অন্তত ১টি অক্ষর আলাদা বা বেশি দিয়ে নাম লিখুন।`;
+                    warn.classList.remove('hidden');
+                }
+                nameInput.classList.add('border-red-500');
+            } else {
+                if (warn) warn.classList.add('hidden');
+                nameInput.classList.remove('border-red-500');
+            }
+            return dup;
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const modal = document.getElementById('dishModal');
+            if (!modal) return;
+
+            const nameInput = getDishNameInput();
+            if (nameInput) {
+                nameInput.addEventListener('input', updateLiveDuplicateWarning);
+            }
+
+            // মডাল খুললেই লেটেস্ট মেনু লিস্ট লোড করবে এবং এডিট হলে আগের নাম মনে রাখবে
+            new MutationObserver(async () => {
+                if (!modal.classList.contains('hidden')) {
+                    const editKey = String(document.getElementById('editDishKey')?.value || '').trim();
+                    const inp = getDishNameInput();
+                    editingOriginalNormName = editKey && inp ? normalizeDishName(inp.value) : '';
+                    await refreshMenuCacheForGuard();
+                    updateLiveDuplicateWarning();
+                }
+            }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+
+            // মেইন Save বাটনে ক্লিক হলে আগে ডুপ্লিকেট চেক করে আটকাবে
+            modal.addEventListener('click', (e) => {
+                const btn = e.target.closest('button');
+                if (!btn) return;
+
+                const onclickAttr = String(btn.getAttribute('onclick') || '');
+                const txt = (btn.innerText || '').trim().toLowerCase();
+
+                // Close বাটন বা Category Save বাটন বাদ দেবে
+                if (onclickAttr.includes('closeDishModal')) return;
+                if (btn.previousElementSibling && /category/i.test(btn.previousElementSibling.placeholder || '')) return;
+
+                const isDishSaveBtn =
+                    btn.type === 'submit' ||
+                    /saveDish|saveMenu|submitDish|addDish|updateDish/i.test(onclickAttr) ||
+                    (txt.includes('save') && !txt.includes('category') && btn.className.includes('w-full')) ||
+                    txt.includes('add item') ||
+                    txt.includes('update item');
+
+                if (!isDishSaveBtn) return;
+
+                const dup = updateLiveDuplicateWarning();
+                if (dup) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    alert(`⚠️ "${dup.name}" নামে আইটেম আগে থেকেই মেনুতে আছে!\nঅন্তত ১টি অক্ষর আলাদা বা বেশি দিয়ে নাম দিন।`);
+                    getDishNameInput()?.focus();
+                }
+            }, true);
+
+            refreshMenuCacheForGuard();
+        });
+    })();
+</script>
     <script type="module">
     import { api } from '../api.js';
 

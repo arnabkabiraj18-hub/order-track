@@ -50,6 +50,29 @@ async function ensureAuthColumns() {
                 UNIQUE (restaurant_id, role, device_id)
             );
         `);
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS menu_categories (
+                id SERIAL PRIMARY KEY,
+                restaurant_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                UNIQUE (restaurant_id, name)
+            );
+        `);
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS menu_combos (
+                id SERIAL PRIMARY KEY,
+                restaurant_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT,
+                price NUMERIC(10,2) NOT NULL DEFAULT 0,
+                original_price NUMERIC(10,2),
+                image_url TEXT,
+                items JSONB DEFAULT '[]'::jsonb,
+                available BOOLEAN DEFAULT TRUE,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            );
+        `);
         console.log("✅ Auth & Restaurant Settings columns verified.");
     } catch (e) {
         console.error("⚠️ Schema check warning:", e.message);
@@ -575,6 +598,69 @@ app.get('/api/restaurant/settings', async (req, res) => {
     } catch (err) {
         console.error("❌ Fetch Settings Error:", err.message);
         res.status(500).json({ error: "সেটিংস লোড করতে সমস্যা হয়েছে।" });
+    }
+});
+
+// ১. রেস্টুরেন্টের সব সেভ করা ক্যাটাগরি লোড করা
+app.get('/api/categories', async (req, res) => {
+    const restId = String(req.headers['x-restaurant-id'] || req.query.restaurantId || '').trim();
+    if (!restId) {
+        return res.status(400).json({ error: "Restaurant ID পাওয়া যায়নি!" });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT id, name FROM menu_categories
+             WHERE restaurant_id = $1
+             ORDER BY name ASC`,
+            [restId]
+        );
+        res.json({ success: true, categories: result.rows });
+    } catch (err) {
+        console.error("❌ Fetch Categories Error:", err.message);
+        res.status(500).json({ error: "ক্যাটাগরি লোড করা যায়নি।" });
+    }
+});
+
+// ২. নতুন ক্যাটাগরি সেভ করা (ডুপ্লিকেট নাম আটকাবে)
+app.post('/api/categories', async (req, res) => {
+    const restId = String(req.headers['x-restaurant-id'] || req.body.restaurantId || '').trim();
+    const rawName = String(req.body.name || req.body.category || '').trim().replace(/\s+/g, ' ');
+
+    if (!restId || !rawName) {
+        return res.status(400).json({ error: "ক্যাটাগরির নাম দেওয়া বাধ্যতামূলক!" });
+    }
+
+    try {
+        const dupCheck = await pool.query(
+            `SELECT id, name FROM menu_categories
+             WHERE restaurant_id = $1 AND LOWER(name) = LOWER($2)
+             LIMIT 1`,
+            [restId, rawName]
+        );
+
+        if (dupCheck.rows.length > 0) {
+            return res.status(409).json({
+                error: `"${dupCheck.rows[0].name}" ক্যাটাগরি আগে থেকেই আছে!`,
+                category: dupCheck.rows[0]
+            });
+        }
+
+        const inserted = await pool.query(
+            `INSERT INTO menu_categories (restaurant_id, name)
+             VALUES ($1, $2)
+             RETURNING id, name`,
+            [restId, rawName]
+        );
+
+        res.status(201).json({
+            success: true,
+            message: `✅ "${rawName}" ক্যাটাগরি সেভ হয়েছে!`,
+            category: inserted.rows[0]
+        });
+    } catch (err) {
+        console.error("❌ Save Category Error:", err.message);
+        res.status(500).json({ error: "ক্যাটাগরি সেভ করা যায়নি: " + err.message });
     }
 });
 
@@ -1447,18 +1533,32 @@ app.get('/api/menu/:restaurantId', verifySubscription, getMenuHandler);
 app.post('/api/menu', verifySubscription, async (req, res) => {
     try {
         const { name, category, price, available, isAvailable } = req.body;
-        
-        // হেডার বা মিডলওয়্যার থেকে restaurant_id নিরাপদে সংগ্রহ করা
         const restaurantId = req.headers['x-restaurant-id'] || req.restaurantId;
+        const cleanName = String(name || '').trim().replace(/\s+/g, ' ');
 
-        if (!name) {
+        if (!cleanName) {
             return res.status(400).json({ error: "Menu item name is required." });
         }
 
+        // একই রেস্টুরেন্টে একই নামে (ছোট/বড় হাতের অক্ষর বা বাড়তি স্পেস বাদ দিয়ে) আইটেম আছে কিনা চেক
+        const dupCheck = await pool.query(
+            `SELECT id, name FROM menu_items
+             WHERE restaurant_id = $1
+               AND LOWER(REGEXP_REPLACE(BTRIM(name), '\\s+', ' ', 'g')) = LOWER($2)
+             LIMIT 1`,
+            [restaurantId, cleanName]
+        );
+
+        if (dupCheck.rows.length > 0) {
+            return res.status(409).json({
+                error: `"${dupCheck.rows[0].name}" নামে আইটেম আগে থেকেই মেনুতে আছে! অন্তত ১টি অক্ষর আলাদা বা বেশি দিয়ে নতুন নাম দিন।`
+            });
+        }
+
         const result = await pool.query(
-            `INSERT INTO menu_items (restaurant_id, name, category, price, available) 
+            `INSERT INTO menu_items (restaurant_id, name, category, price, available)
              VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-            [restaurantId, name, category || 'General', price || 0, available ?? isAvailable ?? true]
+            [restaurantId, cleanName, category || 'General', price || 0, available ?? isAvailable ?? true]
         );
 
         res.status(201).json({ success: true, item: result.rows[0], data: result.rows[0] });
@@ -1479,9 +1579,27 @@ app.patch('/api/menu/:id', verifySubscription, async (req, res) => {
         const values = [];
         let idx = 1;
 
-        if (name !== undefined && name !== '') {
+        if (name !== undefined && String(name).trim() !== '') {
+            const cleanName = String(name).trim().replace(/\s+/g, ' ');
+
+            // এডিট করার সময় নিজের আইডি বাদে অন্য কোনো আইটেমের সাথে নাম মিলে যাচ্ছে কিনা চেক
+            const dupCheck = await pool.query(
+                `SELECT id, name FROM menu_items
+                 WHERE restaurant_id = $1
+                   AND id::text <> $2::text
+                   AND LOWER(REGEXP_REPLACE(BTRIM(name), '\\s+', ' ', 'g')) = LOWER($3)
+                 LIMIT 1`,
+                [restaurantId, id, cleanName]
+            );
+
+            if (dupCheck.rows.length > 0) {
+                return res.status(409).json({
+                    error: `"${dupCheck.rows[0].name}" নামে আরেকটি আইটেম আগে থেকেই আছে! অন্তত ১টি অক্ষর আলাদা করুন।`
+                });
+            }
+
             fields.push(`name = $${idx++}`);
-            values.push(name);
+            values.push(cleanName);
         }
         if (category !== undefined && category !== '') {
             fields.push(`category = $${idx++}`);
@@ -1614,12 +1732,192 @@ app.get('/api/orders/void-logs', verifySubscription, async (req, res) => {
     res.json({ success: true, logs: [], voidLogs: [], data: [] });
 });
 
-app.get('/api/combos', verifySubscription, async (req, res) => {
-    res.json({ success: true, combos: [], data: [] });
-});
+function formatComboRow(row) {
+    if (!row) return row;
+    let parsedItems = row.items;
+    if (typeof parsedItems === 'string') {
+        try { parsedItems = JSON.parse(parsedItems); } catch { parsedItems = []; }
+    }
+    if (!Array.isArray(parsedItems)) parsedItems = [];
+
+    const numPrice = Number(row.price || 0);
+    const numMrp = row.original_price !== null && row.original_price !== undefined
+        ? Number(row.original_price)
+        : numPrice;
+
+    return {
+        ...row,
+        title: row.name,
+        name: row.name,
+        price: numPrice,
+        offer_price: numPrice,
+        mrp: numMrp,
+        original_price: numMrp,
+        items: parsedItems,
+        included_dishes: parsedItems,
+        active: Boolean(row.available),
+        available: Boolean(row.available)
+    };
+}
+
+async function getCombosHandler(req, res) {
+    try {
+        const restaurantId = String(
+            req.params.restaurantId ||
+            req.headers['x-restaurant-id'] ||
+            req.query.restaurantId ||
+            req.restaurantId ||
+            ''
+        ).trim();
+
+        if (!restaurantId) {
+            return res.status(400).json({ error: "Restaurant ID পাওয়া যায়নি!" });
+        }
+
+        const result = await pool.query(
+            `SELECT * FROM menu_combos
+             WHERE restaurant_id = $1
+             ORDER BY created_at DESC, id DESC`,
+            [restaurantId]
+        );
+
+        const formatted = result.rows.map(formatComboRow);
+        res.json({ success: true, combos: formatted, data: formatted });
+    } catch (err) {
+        console.error("❌ Fetch Combos Error:", err.message);
+        res.status(500).json({ error: "কম্বো লিস্ট লোড করা যায়নি।" });
+    }
+}
+
+app.get('/api/combos', verifySubscription, getCombosHandler);
+app.get('/api/combos/:restaurantId', verifySubscription, getCombosHandler);
 
 app.post('/api/combos', verifySubscription, async (req, res) => {
-    res.json({ success: true, combo: req.body });
+    try {
+        const restaurantId = String(
+            req.headers['x-restaurant-id'] ||
+            req.body.restaurantId ||
+            req.restaurantId ||
+            ''
+        ).trim();
+
+        const rawName = String(req.body.title || req.body.name || req.body.comboName || '').trim().replace(/\s+/g, ' ');
+        const description = String(req.body.description || req.body.desc || '').trim();
+        const price = Number(req.body.offer_price ?? req.body.price ?? req.body.comboPrice ?? req.body.combo_price ?? 0);
+        const originalPriceRaw = req.body.mrp ?? req.body.original_price ?? req.body.originalPrice ?? price;
+        const original_price = originalPriceRaw !== null && originalPriceRaw !== '' ? Number(originalPriceRaw) : price;
+        const image_url = String(req.body.image_url || req.body.image || req.body.img || '').trim();
+        const available = req.body.active ?? req.body.available ?? req.body.isAvailable ?? true;
+
+        let items = req.body.included_dishes ?? req.body.items ?? req.body.includedItems ?? req.body.items_json ?? [];
+        if (typeof items === 'string') {
+            try { items = JSON.parse(items); } catch { items = items.split(',').map(s => s.trim()).filter(Boolean); }
+        }
+        if (!Array.isArray(items)) items = [];
+
+        if (!restaurantId) {
+            return res.status(400).json({ error: "Restaurant ID পাওয়া যায়নি!" });
+        }
+        if (!rawName) {
+            return res.status(400).json({ error: "Combo-র নাম দেওয়া বাধ্যতামূলক!" });
+        }
+        if (Number.isNaN(price) || price <= 0) {
+            return res.status(400).json({ error: "সঠিক Combo দাম দিন!" });
+        }
+
+        // একই নামে ডুপ্লিকেট কম্বো আটকানো
+        const dupCheck = await pool.query(
+            `SELECT id, name FROM menu_combos
+             WHERE restaurant_id = $1
+               AND LOWER(REGEXP_REPLACE(BTRIM(name), '\\s+', ' ', 'g')) = LOWER($2)
+             LIMIT 1`,
+            [restaurantId, rawName]
+        );
+        if (dupCheck.rows.length > 0) {
+            return res.status(409).json({
+                error: `"${dupCheck.rows[0].name}" নামে Combo আগে থেকেই আছে! অন্তত ১টি অক্ষর আলাদা করুন।`
+            });
+        }
+
+        const result = await pool.query(
+            `INSERT INTO menu_combos (restaurant_id, name, description, price, original_price, image_url, items, available)
+             VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+             RETURNING *`,
+            [restaurantId, rawName, description || null, price, original_price, image_url || null, JSON.stringify(items), Boolean(available)]
+        );
+
+        const formatted = formatComboRow(result.rows[0]);
+        res.status(201).json({ success: true, combo: formatted, data: formatted });
+    } catch (err) {
+        console.error("❌ Add Combo Error:", err.message);
+        res.status(500).json({ error: "Combo সেভ করা যায়নি: " + err.message });
+    }
+});
+app.patch('/api/combos/:id', verifySubscription, async (req, res) => {
+    try {
+        const { id } = req.params;
+        const restaurantId = String(req.headers['x-restaurant-id'] || req.restaurantId || '').trim();
+        const availVal = req.body.available !== undefined ? req.body.available : req.body.isAvailable;
+
+        const fields = [];
+        const values = [];
+        let idx = 1;
+
+        if (req.body.name !== undefined && String(req.body.name).trim() !== '') {
+            fields.push(`name = $${idx++}`);
+            values.push(String(req.body.name).trim().replace(/\s+/g, ' '));
+        }
+        if (req.body.price !== undefined && !Number.isNaN(Number(req.body.price))) {
+            fields.push(`price = $${idx++}`);
+            values.push(Number(req.body.price));
+        }
+        if (availVal !== undefined) {
+            fields.push(`available = $${idx++}`);
+            values.push(Boolean(availVal));
+        }
+
+        if (fields.length === 0) {
+            return res.status(400).json({ error: "Nothing to update" });
+        }
+
+        values.push(id);
+        const idParam = idx++;
+        values.push(restaurantId);
+        const restParam = idx++;
+
+        const result = await pool.query(
+            `UPDATE menu_combos SET ${fields.join(', ')} WHERE id = $${idParam} AND restaurant_id = $${restParam} RETURNING *`,
+            values
+        );
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({ error: "Combo পাওয়া যায়নি!" });
+        }
+        res.json({ success: true, combo: result.rows[0], data: result.rows[0] });
+    } catch (err) {
+        console.error("❌ Update Combo Error:", err.message);
+        res.status(500).json({ error: "Combo আপডেট করা যায়নি।" });
+    }
+});
+
+app.delete('/api/combos/:id', verifySubscription, async (req, res) => {
+    try {
+        const { id } = req.params;
+        const restaurantId = String(req.headers['x-restaurant-id'] || req.restaurantId || '').trim();
+
+        const result = await pool.query(
+            `DELETE FROM menu_combos WHERE id = $1 AND restaurant_id = $2 RETURNING id`,
+            [id, restaurantId]
+        );
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({ error: "Combo পাওয়া যায়নি!" });
+        }
+        res.json({ success: true, message: "Combo ডিলিট করা হয়েছে!" });
+    } catch (err) {
+        console.error("❌ Delete Combo Error:", err.message);
+        res.status(500).json({ error: "Combo ডিলিট করা যায়নি।" });
+    }
 });
 
 async function handleGetSalesHistory(req, res) {
