@@ -443,13 +443,13 @@
                     </div>
                 </div>
 
-                <!-- CATEGORY DROPDOWN (Duplicate Add Category removed) -->
+                <!-- CATEGORY DROPDOWN (Duplicate Add Category removed)
                 <div class="flex items-center gap-3 bg-surface-container-lowest p-4 rounded-2xl border border-surface-container-highest shadow-sm w-full sm:w-auto">
                     <span class="font-bold text-xs text-gray-700">Category Filter:</span>
                     <select id="adminCategorySelectDropdown" onchange="filterMenuByCategorySelect(this.value)" class="px-3.5 py-2 bg-white border border-gray-300 rounded-xl text-xs font-bold outline-none cursor-pointer">
                         <option value="all">All Categories</option>
                     </select>
-                </div>
+                </div> -->
 
                 <!-- ACTIVE COMBOS SECTION -->
                 <div class="bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest space-y-3 shadow-sm">
@@ -3442,11 +3442,12 @@ window.renderTablesGrid = function(tablesData) {
         });
     </script>
     <script>
-        // ============================================================
-        // Unified Category Sync (Dish Dropdown + Top Filter + Bottom Pills)
+      // ============================================================
+        // Category Sync (Shudhu Dish Modal Dropdown-er jonne)
+        // Search-er pasher bar-e shudhu item thaklei category asbe
         // ============================================================
         window._allSavedCategories = window._allSavedCategories || [];
-        let _catObservers = [];
+        let _dishCatObserver = null;
 
         function getCatApiBase() {
             return (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
@@ -3477,116 +3478,44 @@ window.renderTablesGrid = function(tablesData) {
 
         function addCategoryToMemory(catName) {
             const clean = String(catName || '').trim().replace(/\s+/g, ' ');
-            if (!clean) return null;
-            if (/^(all|all items|all categories)$/i.test(clean)) return null;
-
+            if (!clean || /^(all|all items|all categories)$/i.test(clean)) return null;
             const existing = window._allSavedCategories.find(c => c.toLowerCase() === clean.toLowerCase());
             if (existing) return existing;
-
             window._allSavedCategories.push(clean);
             return clean;
         }
 
-        function disconnectCategoryObservers() {
-            _catObservers.forEach(obs => obs.disconnect());
-            _catObservers = [];
-        }
+        function syncDishModalCategoryDropdown(selectCatName = null) {
+            const dishCatSelect = getDishCategorySelect();
+            if (!dishCatSelect) return;
 
-        function connectCategoryObservers() {
-            disconnectCategoryObservers();
-            const targets = [
-                document.getElementById('adminCategorySelectDropdown'),
-                document.getElementById('adminCategoryFilters'),
-                getDishCategorySelect()
-            ].filter(Boolean);
-
-            targets.forEach(el => {
-                const obs = new MutationObserver(() => {
-                    syncAllCategoryUIs();
-                });
-                obs.observe(el, { childList: true });
-                _catObservers.push(obs);
-            });
-        }
-
-        function syncAllCategoryUIs(selectInDishModal = null) {
-            disconnectCategoryObservers();
+            if (_dishCatObserver) _dishCatObserver.disconnect();
 
             try {
-                const dishCatSelect = getDishCategorySelect();
-                const filterDropdown = document.getElementById('adminCategorySelectDropdown');
-                const pillContainer = document.getElementById('adminCategoryFilters');
+                window._allSavedCategories.forEach(cat => {
+                    const exists = Array.from(dishCatSelect.options).some(
+                        o => o.value.trim().toLowerCase() === cat.toLowerCase() || o.text.trim().toLowerCase() === cat.toLowerCase()
+                    );
+                    if (!exists) {
+                        const opt = document.createElement('option');
+                        opt.value = cat;
+                        opt.textContent = cat;
+                        dishCatSelect.appendChild(opt);
+                    }
+                });
 
-                // DOM-e age theke thaka category-gulokeo memory-te tule nebe (jemon Mains, Beverages)
-                if (pillContainer) {
-                    pillContainer.querySelectorAll('button').forEach(b => addCategoryToMemory(b.innerText));
-                }
-                if (filterDropdown) {
-                    Array.from(filterDropdown.options).forEach(o => addCategoryToMemory(o.value || o.text));
-                }
-
-                // 1. Dish Modal dropdown sync
-                if (dishCatSelect) {
-                    window._allSavedCategories.forEach(cat => {
-                        const exists = Array.from(dishCatSelect.options).some(
-                            o => o.value.trim().toLowerCase() === cat.toLowerCase() || o.text.trim().toLowerCase() === cat.toLowerCase()
-                        );
-                        if (!exists) {
-                            const opt = document.createElement('option');
-                            opt.value = cat;
-                            opt.textContent = cat;
-                            dishCatSelect.appendChild(opt);
-                        }
-                    });
-
-                    if (selectInDishModal) {
-                        const matchOpt = Array.from(dishCatSelect.options).find(
-                            o => o.value.trim().toLowerCase() === selectInDishModal.toLowerCase() || o.text.trim().toLowerCase() === selectInDishModal.toLowerCase()
-                        );
-                        if (matchOpt) {
-                            dishCatSelect.value = matchOpt.value;
-                            dishCatSelect.dispatchEvent(new Event('change', { bubbles: true }));
-                        }
+                if (selectCatName) {
+                    const matchOpt = Array.from(dishCatSelect.options).find(
+                        o => o.value.trim().toLowerCase() === selectCatName.toLowerCase() || o.text.trim().toLowerCase() === selectCatName.toLowerCase()
+                    );
+                    if (matchOpt) {
+                        dishCatSelect.value = matchOpt.value;
+                        dishCatSelect.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 }
-
-                // 2. Oporer Category Filter dropdown (#adminCategorySelectDropdown) sync
-                if (filterDropdown) {
-                    window._allSavedCategories.forEach(cat => {
-                        const exists = Array.from(filterDropdown.options).some(
-                            o => o.value.trim().toLowerCase() === cat.toLowerCase() || o.text.trim().toLowerCase() === cat.toLowerCase()
-                        );
-                        if (!exists) {
-                            const opt = document.createElement('option');
-                            opt.value = cat;
-                            opt.textContent = cat;
-                            filterDropdown.appendChild(opt);
-                        }
-                    });
-                }
-
-                // 3. Nicher Category Pill Buttons (#adminCategoryFilters) sync
-                if (pillContainer) {
-                    window._allSavedCategories.forEach(cat => {
-                        const exists = Array.from(pillContainer.querySelectorAll('button')).some(
-                            b => b.innerText.trim().toLowerCase() === cat.toLowerCase()
-                        );
-                        if (!exists) {
-                            const btn = document.createElement('button');
-                            btn.type = 'button';
-                            btn.className = 'menu-filter-pill px-4 py-2 rounded-full font-bold text-xs bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container whitespace-nowrap shrink-0';
-                            btn.innerText = cat;
-                            btn.addEventListener('click', () => {
-                                if (typeof filterMenuCategory === 'function') {
-                                    filterMenuCategory(cat, btn);
-                                }
-                            });
-                            pillContainer.appendChild(btn);
-                        }
-                    });
-                }
             } finally {
-                connectCategoryObservers();
+                _dishCatObserver = new MutationObserver(() => syncDishModalCategoryDropdown());
+                _dishCatObserver.observe(dishCatSelect, { childList: true });
             }
         }
 
@@ -3594,14 +3523,12 @@ window.renderTablesGrid = function(tablesData) {
             const restId = getCatRestId();
             if (!restId) return;
 
-            // Local backup age load korbe
             try {
                 const localList = JSON.parse(localStorage.getItem(`OT_CUSTOM_CATEGORIES_${restId}`) || '[]');
                 if (Array.isArray(localList)) localList.forEach(c => addCategoryToMemory(c));
-                syncAllCategoryUIs();
+                syncDishModalCategoryDropdown();
             } catch {}
 
-            // Tarpor PostgreSQL theke sob purono + notun category sync korbe
             try {
                 const res = await fetch(`${getCatApiBase()}/api/categories`, {
                     headers: { 'x-restaurant-id': restId }
@@ -3613,7 +3540,7 @@ window.renderTablesGrid = function(tablesData) {
                         if (name) addCategoryToMemory(name);
                     });
                     localStorage.setItem(`OT_CUSTOM_CATEGORIES_${restId}`, JSON.stringify(window._allSavedCategories));
-                    syncAllCategoryUIs();
+                    syncDishModalCategoryDropdown();
                 }
             } catch (e) {
                 console.error('loadSavedCategoriesFromServer error:', e);
@@ -3661,7 +3588,7 @@ window.renderTablesGrid = function(tablesData) {
                 if (res.status === 409) {
                     const existingName = data.category?.name || catName;
                     addCategoryToMemory(existingName);
-                    syncAllCategoryUIs(existingName);
+                    syncDishModalCategoryDropdown(existingName);
                     if (input) input.value = '';
                     if (box) box.classList.add('hidden');
                     alert(`⚠️ "${existingName}" category age thekei ache — select kore dewa hoyeche.`);
@@ -3676,7 +3603,7 @@ window.renderTablesGrid = function(tablesData) {
                 const savedName = data.category?.name || catName;
                 addCategoryToMemory(savedName);
                 localStorage.setItem(`OT_CUSTOM_CATEGORIES_${restId}`, JSON.stringify(window._allSavedCategories));
-                syncAllCategoryUIs(savedName);
+                syncDishModalCategoryDropdown(savedName);
 
                 if (input) input.value = '';
                 if (box) box.classList.add('hidden');
@@ -3690,10 +3617,7 @@ window.renderTablesGrid = function(tablesData) {
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            connectCategoryObservers();
             loadSavedCategoriesFromServer();
-            // Menu load sesh howar poreo jate sob category thik thake
-            setTimeout(loadSavedCategoriesFromServer, 1200);
         });
     </script>
 <script>
