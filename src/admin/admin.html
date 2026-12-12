@@ -1871,15 +1871,35 @@ if (!window._adminFloorTimerStarted) {
         }
 
         async function fetchCombos() {
+            const apiBase = (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
+                (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
+                    ? API_BASE_URL
+                    : "https://order-track-qibw.onrender.com");
+
+            const restId = (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
+
             try {
-                const res = await fetch(`${API_BASE_URL}/api/combos`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                if(res.ok) {
-                    const list = await res.json();
+                const res = await fetch(`${apiBase}/api/combos`, {
+                    headers: { 'x-restaurant-id': restId }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    const list = Array.isArray(data) ? data : (data.combos || data.data || []);
                     rawCombos = {};
-                    list.forEach(c => { rawCombos[c.id] = c; });
+                    list.forEach(c => {
+                        rawCombos[c.id] = c;
+                    });
                 }
-            } catch(e) {}
-            renderAdminCombos();
+            } catch (e) {
+                console.error('fetchCombos error:', e);
+            }
+            if (typeof renderAdminCombos === 'function') {
+                renderAdminCombos();
+            }
         }
 
         function openCreateComboModal() {
@@ -2240,53 +2260,6 @@ function syncCategorySelects(items = rawMenuItems, selectedValue = '') {
     }
     if (typeof updateCategoryDropdownOptions === 'function') {
         updateCategoryDropdownOptions(items);
-    }
-}
-
-        function saveCustomCategoryInline(event) {
-    if (event) {
-        event.preventDefault();
-        event.stopPropagation();
-    }
-
-    const input = document.getElementById('customCatInput');
-    const catName = input ? input.value.trim() : '';
-
-    if (!catName) {
-        alert("ক্যাটাগরির নাম লিখুন।");
-        if (input) input.focus();
-        return;
-    }
-
-    const select = document.getElementById('category') || document.getElementById('modalDishCategory');
-    if (select) {
-        const exists = Array.from(select.options).some(opt => opt.value.toLowerCase() === catName.toLowerCase());
-        if (!exists) {
-            const opt = document.createElement('option');
-            opt.value = catName;
-            opt.textContent = catName;
-            select.appendChild(opt);
-        }
-        select.value = catName;
-    }
-
-    const savedCats = JSON.parse(localStorage.getItem('customMenuCategories') || '[]');
-    if (!savedCats.some(c => c.toLowerCase() === catName.toLowerCase())) {
-        savedCats.push(catName);
-        localStorage.setItem('customMenuCategories', JSON.stringify(savedCats));
-    }
-
-    if (input) input.value = '';
-    const box = document.getElementById('customCatBox');
-    if (box) box.classList.add('hidden');
-
-    if (typeof renderCategoryFilters === 'function') {
-        renderCategoryFilters(rawMenuItems);
-    }
-
-    // প্রাইস ফিল্ডে যেন অটোমেটিক ফোকাস না যায়, তাই ক্যাটাগরি ড্রপডাউনে ফোকাস রাখুন
-    if (select) {
-        select.focus();
     }
 }
 
@@ -3469,164 +3442,129 @@ window.renderTablesGrid = function(tablesData) {
         });
     </script>
     <script>
-    (function initCustomCategoryFix() {
-        function getRestId() {
+        function getDishCategorySelect() {
+            const modal = document.getElementById('dishModal') || document;
+            const selects = Array.from(modal.querySelectorAll('select'));
             return (
-                (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
-                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
-                localStorage.getItem('restaurantId') ||
-                localStorage.getItem('CV_DEVICE_REST_ID') ||
-                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '') ||
-                ''
-            );
-        }
-
-        function getApiBase() {
-            return (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
-                (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
-                    ? API_BASE_URL
-                    : "https://order-track-qibw.onrender.com");
-        }
-
-        function findCategoryElements() {
-            const input = document.querySelector('input[placeholder*="Type new category" i], input[placeholder*="new category" i]');
-            if (!input) return null;
-
-            const saveBtn = input.parentElement?.querySelector('button') || input.nextElementSibling;
-            const modalRoot = input.closest('[id*="modal" i], .fixed, form') || document;
-
-            // মডালের ভেতরের Category dropdown (<select>) খুঁজে বের করা
-            const selects = Array.from(modalRoot.querySelectorAll('select'));
-            const categorySelect =
                 selects.find(s => /cat/i.test(s.id || s.name || '')) ||
                 selects.find(s => Array.from(s.options).some(o => /mains|starter|beverage|dessert/i.test(o.text))) ||
                 selects[0] ||
-                null;
-
-            return { input, saveBtn, categorySelect };
+                null
+            );
         }
 
-        function addOptionIfMissing(selectEl, catName, makeSelected = false) {
-            if (!selectEl || !catName) return;
-            const clean = String(catName).trim();
+        function appendCategoryEverywhere(catName, makeSelected = false) {
+            const clean = String(catName || '').trim().replace(/\s+/g, ' ');
             if (!clean) return;
 
-            const existing = Array.from(selectEl.options).find(
-                opt => opt.value.trim().toLowerCase() === clean.toLowerCase() || opt.text.trim().toLowerCase() === clean.toLowerCase()
-            );
-
-            if (existing) {
-                if (makeSelected) {
-                    selectEl.value = existing.value;
-                    selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            // ১. Add/Edit Dish মডালের Category dropdown-এ যোগ ও সিলেক্ট করা
+            const dishCatSelect = getDishCategorySelect();
+            if (dishCatSelect) {
+                const existing = Array.from(dishCatSelect.options).find(
+                    o => o.value.trim().toLowerCase() === clean.toLowerCase() || o.text.trim().toLowerCase() === clean.toLowerCase()
+                );
+                if (existing) {
+                    if (makeSelected) dishCatSelect.value = existing.value;
+                } else {
+                    const opt = document.createElement('option');
+                    opt.value = clean;
+                    opt.textContent = clean;
+                    dishCatSelect.appendChild(opt);
+                    if (makeSelected) dishCatSelect.value = clean;
                 }
-                return;
+                if (makeSelected) {
+                    dishCatSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                }
             }
 
-            const opt = document.createElement('option');
-            opt.value = clean;
-            opt.textContent = clean;
-            selectEl.appendChild(opt);
-
-            if (makeSelected) {
-                selectEl.value = clean;
-                selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-        }
-
-        function getLocalCats(restId) {
-            try {
-                const raw = localStorage.getItem(`OT_CUSTOM_CATEGORIES_${restId}`);
-                const arr = JSON.parse(raw || '[]');
-                return Array.isArray(arr) ? arr : [];
-            } catch {
-                return [];
+            // ২. Menu পেজের Category Filter dropdown-এ যোগ করা
+            const filterDropdown = document.getElementById('adminCategorySelectDropdown');
+            if (filterDropdown) {
+                const exists = Array.from(filterDropdown.options).some(
+                    o => o.value.trim().toLowerCase() === clean.toLowerCase()
+                );
+                if (!exists) {
+                    const opt = document.createElement('option');
+                    opt.value = clean;
+                    opt.textContent = clean;
+                    filterDropdown.appendChild(opt);
+                }
             }
         }
 
-        function saveLocalCat(restId, catName) {
-            const list = getLocalCats(restId);
-            if (!list.some(c => c.toLowerCase() === catName.toLowerCase())) {
-                list.push(catName);
-                localStorage.setItem(`OT_CUSTOM_CATEGORIES_${restId}`, JSON.stringify(list));
-            }
-        }
+        async function loadSavedCategoriesFromServer() {
+            const apiBase = (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
+                (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
+                    ? API_BASE_URL
+                    : "https://order-track-qibw.onrender.com");
 
-        async function loadSavedCategoriesIntoSelect() {
-            const els = findCategoryElements();
-            if (!els || !els.categorySelect) return;
+            const restId = (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
 
-            const restId = getRestId();
             if (!restId) return;
 
-            // আগে লোকাল ব্যাকআপ থেকে বসিয়ে দেবে
-            getLocalCats(restId).forEach(name => addOptionIfMissing(els.categorySelect, name, false));
-
-            // এরপর সার্ভার (PostgreSQL) থেকে আসল লিস্ট এনে সিঙ্ক করবে
+            // লোকাল ব্যাকআপ আগে বসাবে
             try {
-                const res = await fetch(`${getApiBase()}/api/categories`, {
+                const localList = JSON.parse(localStorage.getItem(`OT_CUSTOM_CATEGORIES_${restId}`) || '[]');
+                if (Array.isArray(localList)) localList.forEach(c => appendCategoryEverywhere(c, false));
+            } catch {}
+
+            try {
+                const res = await fetch(`${apiBase}/api/categories`, {
                     headers: { 'x-restaurant-id': restId }
                 });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok && Array.isArray(data.categories)) {
-                    data.categories.forEach(c => {
-                        const name = typeof c === 'string' ? c : c.name;
-                        if (name) {
-                            addOptionIfMissing(els.categorySelect, name, false);
-                            saveLocalCat(restId, name);
-                        }
-                    });
+                    const names = data.categories.map(c => (typeof c === 'string' ? c : c.name)).filter(Boolean);
+                    names.forEach(name => appendCategoryEverywhere(name, false));
+                    localStorage.setItem(`OT_CUSTOM_CATEGORIES_${restId}`, JSON.stringify(names));
                 }
             } catch (e) {
-                console.error('Load categories error:', e);
+                console.error('loadSavedCategoriesFromServer error:', e);
             }
         }
 
-        async function handleSaveNewCategory(e) {
+        async function saveCustomCategoryInline(e) {
             if (e) {
                 e.preventDefault();
                 e.stopPropagation();
             }
 
-            const els = findCategoryElements();
-            if (!els) return;
-
-            const { input, saveBtn, categorySelect } = els;
-            const catName = (input.value || '').trim().replace(/\s+/g, ' ');
+            const input = document.getElementById('customCatInput');
+            const box = document.getElementById('customCatBox');
+            const btn = box?.querySelector('button');
+            const catName = (input?.value || '').trim().replace(/\s+/g, ' ');
 
             if (!catName) {
-                alert("দয়া করে নতুন ক্যাটাগরির নাম লিখুন!");
-                input.focus();
+                alert("⚠️ নতুন ক্যাটাগরির নাম লিখুন!");
+                input?.focus();
                 return;
             }
 
-            // ড্রপডাউনে আগে থেকেই একই নাম আছে কিনা চেক
-            if (categorySelect) {
-                const alreadyInSelect = Array.from(categorySelect.options).some(
-                    o => o.value.trim().toLowerCase() === catName.toLowerCase() || o.text.trim().toLowerCase() === catName.toLowerCase()
-                );
-                if (alreadyInSelect) {
-                    alert(`"⚠️ "${catName}" ক্যাটাগরি আগে থেকেই লিস্টে আছে!`);
-                    addOptionIfMissing(categorySelect, catName, true);
-                    input.value = '';
-                    return;
-                }
-            }
+            const apiBase = (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
+                (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
+                    ? API_BASE_URL
+                    : "https://order-track-qibw.onrender.com");
 
-            const restId = getRestId();
+            const restId = (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
+
             if (!restId) {
                 alert("❌ Restaurant ID পাওয়া যায়নি! আবার লগইন করুন।");
                 return;
             }
 
-            const origText = saveBtn ? saveBtn.innerText : 'Save';
-            if (saveBtn) {
-                saveBtn.disabled = true;
-                saveBtn.innerText = 'Saving...';
-            }
+            const origText = btn ? btn.innerText : 'Save';
+            if (btn) { btn.disabled = true; btn.innerText = '...'; }
 
             try {
-                const res = await fetch(`${getApiBase()}/api/categories`, {
+                const res = await fetch(`${apiBase}/api/categories`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -3638,9 +3576,11 @@ window.renderTablesGrid = function(tablesData) {
                 const data = await res.json().catch(() => ({}));
 
                 if (res.status === 409) {
-                    alert("⚠️ " + (data.error || "এই ক্যাটাগরি আগে থেকেই আছে!"));
-                    addOptionIfMissing(categorySelect, data.category?.name || catName, true);
-                    input.value = '';
+                    const existingName = data.category?.name || catName;
+                    appendCategoryEverywhere(existingName, true);
+                    if (input) input.value = '';
+                    if (box) box.classList.add('hidden');
+                    alert(`⚠️ "${existingName}" ক্যাটাগরি আগে থেকেই আছে—সিলেক্ট করে দেওয়া হয়েছে।`);
                     return;
                 }
 
@@ -3650,39 +3590,32 @@ window.renderTablesGrid = function(tablesData) {
                 }
 
                 const savedName = data.category?.name || catName;
-                saveLocalCat(restId, savedName);
-                addOptionIfMissing(categorySelect, savedName, true);
-                input.value = '';
-                alert(`✅ "${savedName}" ক্যাটাগরি সেভ হয়ে ড্রপডাউনে সিলেক্ট করা হয়েছে!`);
+                appendCategoryEverywhere(savedName, true);
+
+                try {
+                    const key = `OT_CUSTOM_CATEGORIES_${restId}`;
+                    const list = JSON.parse(localStorage.getItem(key) || '[]');
+                    if (!list.some(x => x.toLowerCase() === savedName.toLowerCase())) {
+                        list.push(savedName);
+                        localStorage.setItem(key, JSON.stringify(list));
+                    }
+                } catch {}
+
+                if (input) input.value = '';
+                if (box) box.classList.add('hidden');
+                alert(`✅ "${savedName}" ক্যাটাগরি সেভ হয়ে সিলেক্ট করা হয়েছে!`);
             } catch (err) {
-                console.error('Save category error:', err);
+                console.error('saveCustomCategoryInline error:', err);
                 alert("❌ সার্ভার এরর: " + err.message);
             } finally {
-                if (saveBtn) {
-                    saveBtn.disabled = false;
-                    saveBtn.innerText = origText;
-                }
+                if (btn) { btn.disabled = false; btn.innerText = origText; }
             }
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            const els = findCategoryElements();
-            if (els && els.saveBtn) {
-                // পুরনো কাজ না করা onclick সরিয়ে নতুন হ্যান্ডলার বসানো
-                els.saveBtn.type = 'button';
-                els.saveBtn.removeAttribute('onclick');
-                els.saveBtn.onclick = null;
-                els.saveBtn.addEventListener('click', handleSaveNewCategory);
-
-                // ইনপুটে Enter চাপলেও সেভ হবে
-                els.input.addEventListener('keydown', (ev) => {
-                    if (ev.key === 'Enter') handleSaveNewCategory(ev);
-                });
-            }
-            loadSavedCategoriesIntoSelect();
+            loadSavedCategoriesFromServer();
         });
-    })();
-</script>
+    </script>
 <script>
     (function initDuplicateDishGuard() {
         let cachedMenuItems = [];
