@@ -2031,6 +2031,26 @@ app.delete('/api/combos/:id', verifySubscription, async (req, res) => {
     }
 });
 
+async function handleGetSalesHistory(req, res) {
+    try {
+        const requestedDays = parseInt(req.query.days) || 30;
+        const maxPlanDays = req.planLimits?.dataMonths === -1 ? 3650 : (req.planLimits?.dataMonths || 1) * 30;
+        const effectiveDays = Math.min(requestedDays, maxPlanDays);
+
+        const result = await pool.query(
+            `SELECT * FROM sales_invoices 
+             WHERE restaurant_id = $1 AND created_at >= NOW() - ($2 || ' days')::INTERVAL
+             ORDER BY created_at DESC`,
+            [req.restaurantId, effectiveDays]
+        );
+
+        res.json(result.rows);
+    } catch (err) {
+        console.error('Sales history error:', err);
+        res.status(500).json({ error: "Failed to fetch sales history." });
+    }
+}
+
 app.get('/api/sales/history', verifySubscription, handleGetSalesHistory);
 app.get('/api/sales', verifySubscription, handleGetSalesHistory);
 
