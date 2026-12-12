@@ -3194,37 +3194,80 @@ async function toggleTableActive(no, currentStatus) {
             });
         }
 
+        function formatMoney2(val) {
+            const n = Number(val || 0);
+            if (!Number.isFinite(n)) return '0';
+            return n.toFixed(2).replace(/\.00$/, '');
+        }
+
+        function cleanAnalyticsDecimalsInDOM() {
+            const root = document.getElementById('analyticsTab') || document.body;
+            if (!root) return;
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+            let node;
+            while ((node = walker.nextNode())) {
+                if (node.nodeValue && /₹\s*\d+\.\d{3,}/.test(node.nodeValue)) {
+                    node.nodeValue = node.nodeValue.replace(
+                        /₹\s*(\d+\.\d{3,})/g,
+                        (_, num) => `₹${formatMoney2(num)}`
+                    );
+                }
+            }
+        }
+
         function renderScreenshotTopItems(itemMap) {
             const container = document.getElementById('screenshotTopItemsList');
+            if (!container) return;
             container.innerHTML = "";
 
-            let keys = Object.keys(itemMap).sort((a,b) => itemMap[b].revenue - itemMap[a].revenue).slice(0, 4);
+            const safeMap = itemMap && typeof itemMap === 'object' ? itemMap : {};
+            let keys = Object.keys(safeMap)
+                .sort((a, b) => (Number(safeMap[b].revenue) || 0) - (Number(safeMap[a].revenue) || 0))
+                .slice(0, 4);
 
-            if(keys.length === 0) {
+            if (keys.length === 0) {
                 container.innerHTML = `<div class="text-center py-6 text-gray-400 text-xs font-medium">কোনো বিক্রির ডেটা এখনো নেই।</div>`;
+                cleanAnalyticsDecimalsInDOM();
                 return;
             }
 
             keys.forEach(name => {
-                const i = itemMap[name];
+                const i = safeMap[name];
                 const img = i.img || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=120";
+                const cat = i.cat || i.category || 'General';
+                const qty = Number(i.qty) || 0;
+                const rev = formatMoney2(i.revenue);
+
                 container.innerHTML += `
                     <div class="flex items-center justify-between p-2 rounded-xl hover:bg-surface-container-low transition-colors">
                         <div class="flex items-center gap-3">
                             <img src="${img}" class="w-12 h-12 rounded-xl object-cover" alt="${name}">
                             <div>
                                 <h4 class="font-display font-bold text-xs text-on-surface">${name}</h4>
-                                <span class="text-[10px] text-gray-500 font-medium">${i.cat} • ${i.qty} sold</span>
+                                <span class="text-[10px] text-gray-500 font-medium">${cat} • ${qty} sold</span>
                             </div>
                         </div>
                         <div class="text-right">
-                            <span class="font-display font-bold text-sm text-primary">₹${i.revenue}</span>
-                            <span class="block text-[10px] text-emerald-700 font-bold">+${Math.min(15, i.qty)}%</span>
+                            <span class="font-display font-bold text-sm text-primary">₹${rev}</span>
+                            <span class="block text-[10px] text-emerald-700 font-bold">+${Math.min(15, qty)}%</span>
                         </div>
                     </div>
                 `;
             });
+
+            cleanAnalyticsDecimalsInDOM();
         }
+
+        // Analytics ট্যাবে যেকোনো ₹ সংখ্যায় দশমিকের পর ২ ঘরের বেশি এলেই অটো ফরম্যাট করে দেবে
+        window.addEventListener('DOMContentLoaded', () => {
+            const target = document.getElementById('analyticsTab') || document.body;
+            cleanAnalyticsDecimalsInDOM();
+            new MutationObserver(() => cleanAnalyticsDecimalsInDOM()).observe(target, {
+                childList: true,
+                subtree: true,
+                characterData: true
+            });
+        });
 
         function renderExcelSalesTable(records) {
             const tbody = document.getElementById('detailedSalesTableBody');

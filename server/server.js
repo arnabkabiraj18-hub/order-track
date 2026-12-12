@@ -73,6 +73,10 @@ async function ensureAuthColumns() {
                 created_at TIMESTAMPTZ DEFAULT NOW()
             );
         `);
+        await pool.query(`
+            ALTER TABLE sales_invoices
+            ADD COLUMN IF NOT EXISTS items JSONB DEFAULT '[]'::jsonb;
+        `);
         console.log("✅ Auth & Restaurant Settings columns verified.");
     } catch (e) {
         console.error("⚠️ Schema check warning:", e.message);
@@ -2038,13 +2042,104 @@ async function handleGetSalesHistory(req, res) {
         const effectiveDays = Math.min(requestedDays, maxPlanDays);
 
         const result = await pool.query(
-            `SELECT * FROM sales_invoices 
+            `SELECT * FROM sales_invoices
              WHERE restaurant_id = $1 AND created_at >= NOW() - ($2 || ' days')::INTERVAL
              ORDER BY created_at DESC`,
             [req.restaurantId, effectiveDays]
         );
 
-        res.json(result.rows);
+        // মেনু থেকে ক্যাটাগরি ও ছবির ম্যাপ তৈরি করা
+        const menuLookup = {};
+        try {
+            const menuRes = await pool.query(
+                `SELECT * FROM menu_items WHERE restaurant_id = $1`,
+                [req.restaurantId]
+            );
+            menuRes.rows.forEach(m => {
+                const key = String(m.name || '').trim().toLowerCase();
+                if (key) {
+                    menuLookup[key] = {
+                        cat: m.category || 'General',
+                        img: m.image_url || m.image || m.img || ''
+                    };
+                }
+            });
+        } catch {}
+
+        // কোনো পুরনো বিলে items ফাঁকা থাকলে orders টেবিল থেকে মিলিয়ে নেওয়া
+        let pastOrders = [];
+        const needsBackfill = result.rows.some(r => {
+            let arr = r.items;
+            if (typeof arr === 'string') { try { arr = JSON.parse(arr); } catch { arr = []; } }
+            return !Array.isArray(arr) || arr.length === 0;
+        });
+
+        if (needsBackfill) {
+            try {
+                const ordRes = await pool.query(
+                    `SELECT * FROM orders
+                     WHERE restaurant_id = $1 AND created_at >= NOW() - ($2 || ' days')::INTERVAL
+                     ORDER BY created_at DESC`,
+                    [req.restaurantId, effectiveDays]
+                );
+                pastOrders = ordRes.rows.filter(o => !['cancelled', 'canceled'].includes(String(o.status || '').toLowerCase()));
+            } catch {}
+        }
+
+        const usedOrderIds = new Set();
+
+        const normalizeItem = (it) => {
+            const name = String(it?.name || it?.title || it?.item_name || 'Item').trim();
+            const meta = menuLookup[name.toLowerCase()] || {};
+            const qty = Number(it?.qty ?? it?.quantity ?? 1) || 1;
+            const price = Number(it?.price ?? it?.rate ?? it?.unit_price ?? 0) || 0;
+            const cat = it?.cat || it?.category || meta.cat || 'General';
+            const img = it?.img || it?.image || it?.image_url || meta.img || '';
+            return { name, title: name, qty, quantity: qty, price, cat, category: cat, img };
+        };
+
+        const enrichedRows = result.rows.map(row => {
+            let items = row.items;
+            if (typeof items === 'string') {
+                try { items = JSON.parse(items); } catch { items = []; }
+            }
+            if (!Array.isArray(items)) items = [];
+
+            if (items.length === 0 && pastOrders.length > 0) {
+                const invTime = new Date(row.created_at).getTime();
+                const invTable = String(row.table_no || '').trim().toLowerCase();
+
+                const matched = pastOrders.filter(o => {
+                    if (usedOrderIds.has(o.id)) return false;
+                    const oTable = String(o.table_no || '').trim().toLowerCase();
+                    if (invTable && oTable && invTable !== oTable) return false;
+                    const oTime = new Date(o.created_at).getTime();
+                    const diffHrs = Math.abs(invTime - oTime) / (1000 * 60 * 60);
+                    return diffHrs <= 12;
+                });
+
+                const collected = [];
+                matched.forEach(o => {
+                    usedOrderIds.add(o.id);
+                    let oItems = o.items ?? o.items_json ?? o.order_items ?? [];
+                    if (typeof oItems === 'string') {
+                        try { oItems = JSON.parse(oItems); } catch { oItems = []; }
+                    }
+                    if (Array.isArray(oItems)) collected.push(...oItems);
+                });
+                items = collected;
+            }
+
+            const cleanItems = items.map(normalizeItem);
+            return {
+                ...row,
+                grand_total: Number(Number(row.grand_total || 0).toFixed(2)),
+                items: cleanItems,
+                items_json: cleanItems
+            };
+        });
+
+        res.json(enrichedRows);
     } catch (err) {
         console.error('Sales history error:', err);
         res.status(500).json({ error: "Failed to fetch sales history." });
@@ -2266,10 +2361,53 @@ app.post('/api/billing/checkout', verifySubscription, async (req, res) => {
             );
         }
 
+        const cleanAmount = Math.round((Number(amount) || 0) * 100) / 100;
+
+        let invoiceItems = req.body.items || req.body.orderItems || req.body.cart || [];
+        if (typeof invoiceItems === 'string') {
+            try { invoiceItems = JSON.parse(invoiceItems); } catch { invoiceItems = []; }
+        }
+
+        // ফ্রন্টএন্ড থেকে items না এলে orders টেবিল থেকে ওই টেবিলের আইটেমগুলো অটো তুলে নেবে
+        if (!Array.isArray(invoiceItems) || invoiceItems.length === 0) {
+            try {
+                const ordRes = await pool.query(
+                    `SELECT * FROM orders
+                     WHERE restaurant_id = $1
+                       AND LOWER(BTRIM(COALESCE(table_no::text, ''))) = LOWER(BTRIM($2::text))
+                       AND created_at >= NOW() - INTERVAL '24 hours'
+                     ORDER BY created_at DESC`,
+                    [targetRestId, String(targetTableNo || '')]
+                );
+
+                const activeRows = ordRes.rows.filter(o => {
+                    const st = String(o.status || '').toLowerCase();
+                    return !['cancelled', 'canceled', 'paid', 'billed', 'settled'].includes(st);
+                });
+
+                const sourceRows = activeRows.length > 0
+                    ? activeRows
+                    : ordRes.rows.filter(o => !['cancelled', 'canceled'].includes(String(o.status || '').toLowerCase())).slice(0, 3);
+
+                const collected = [];
+                for (const o of sourceRows) {
+                    let oItems = o.items ?? o.items_json ?? o.order_items ?? [];
+                    if (typeof oItems === 'string') {
+                        try { oItems = JSON.parse(oItems); } catch { oItems = []; }
+                    }
+                    if (Array.isArray(oItems)) collected.push(...oItems);
+                }
+                invoiceItems = collected;
+            } catch (itemErr) {
+                console.warn('Invoice item auto-fetch skipped:', itemErr.message);
+                invoiceItems = [];
+            }
+        }
+
         await pool.query(
-            `INSERT INTO sales_invoices (restaurant_id, invoice_no, table_no, grand_total, payment_mode) 
-             VALUES ($1, $2, $3, $4, $5)`,
-            [targetRestId, invoiceNo, targetTableNo, amount, paymentMethod || 'Cash']
+            `INSERT INTO sales_invoices (restaurant_id, invoice_no, table_no, grand_total, payment_mode, items)
+             VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+            [targetRestId, invoiceNo, targetTableNo, cleanAmount, paymentMethod || 'Cash', JSON.stringify(invoiceItems)]
         );
 
         // Oi table-er kono active Bill Req ba Service Call thakle seta resolved kore debe
