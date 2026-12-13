@@ -3215,7 +3215,47 @@ async function toggleTableActive(no, currentStatus) {
             }
         }
 
-        function renderScreenshotTopItems(itemMap) {
+        let _topItemsFallbackLoading = false;
+
+        async function loadTopPerformingItemsFromServer(container) {
+            if (_topItemsFallbackLoading || !container) return;
+            _topItemsFallbackLoading = true;
+
+            try {
+                const apiBase = (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
+                    (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
+                        ? API_BASE_URL
+                        : "https://order-track-qibw.onrender.com");
+
+                const restId = (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
+                    sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                    localStorage.getItem('restaurantId') ||
+                    localStorage.getItem('CV_DEVICE_REST_ID') ||
+                    (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
+
+                if (!restId) return;
+
+                const daysSelect = document.querySelector('#analyticsTab select');
+                const days = parseInt(daysSelect?.value) || 30;
+
+                const headers = { 'x-restaurant-id': restId };
+                const token = localStorage.getItem('token');
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+
+                const res = await fetch(`${apiBase}/api/analytics/top-items?days=${days}`, { headers });
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok && data.itemMap && Object.keys(data.itemMap).length > 0) {
+                    renderScreenshotTopItems(data.itemMap, true);
+                }
+            } catch (e) {
+                console.error('Top items fallback fetch error:', e);
+            } finally {
+                _topItemsFallbackLoading = false;
+            }
+        }
+
+        function renderScreenshotTopItems(itemMap, skipServerFallback = false) {
             const container = document.getElementById('screenshotTopItemsList');
             if (!container) return;
             container.innerHTML = "";
@@ -3228,6 +3268,9 @@ async function toggleTableActive(no, currentStatus) {
             if (keys.length === 0) {
                 container.innerHTML = `<div class="text-center py-6 text-gray-400 text-xs font-medium">কোনো বিক্রির ডেটা এখনো নেই।</div>`;
                 cleanAnalyticsDecimalsInDOM();
+                if (!skipServerFallback) {
+                    loadTopPerformingItemsFromServer(container);
+                }
                 return;
             }
 
@@ -3257,17 +3300,6 @@ async function toggleTableActive(no, currentStatus) {
 
             cleanAnalyticsDecimalsInDOM();
         }
-
-        // Analytics ট্যাবে যেকোনো ₹ সংখ্যায় দশমিকের পর ২ ঘরের বেশি এলেই অটো ফরম্যাট করে দেবে
-        window.addEventListener('DOMContentLoaded', () => {
-            const target = document.getElementById('analyticsTab') || document.body;
-            cleanAnalyticsDecimalsInDOM();
-            new MutationObserver(() => cleanAnalyticsDecimalsInDOM()).observe(target, {
-                childList: true,
-                subtree: true,
-                characterData: true
-            });
-        });
 
         function renderExcelSalesTable(records) {
             const tbody = document.getElementById('detailedSalesTableBody');

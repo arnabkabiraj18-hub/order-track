@@ -2149,6 +2149,130 @@ async function handleGetSalesHistory(req, res) {
 app.get('/api/sales/history', verifySubscription, handleGetSalesHistory);
 app.get('/api/sales', verifySubscription, handleGetSalesHistory);
 
+app.get('/api/analytics/top-items', verifySubscription, async (req, res) => {
+    try {
+        const restId = String(
+            req.headers['x-restaurant-id'] ||
+            req.query.restaurantId ||
+            req.restaurantId ||
+            ''
+        ).trim();
+
+        if (!restId) {
+            return res.status(400).json({ error: "Restaurant ID পাওয়া যায়নি!" });
+        }
+
+        const requestedDays = parseInt(req.query.days) || 30;
+        const maxPlanDays = req.planLimits?.dataMonths === -1 ? 3650 : (req.planLimits?.dataMonths || 1) * 30;
+        const effectiveDays = Math.min(requestedDays, maxPlanDays);
+        const cutoffMs = Date.now() - effectiveDays * 24 * 60 * 60 * 1000;
+
+        // ১. মেনু থেকে ক্যাটাগরি, ছবি ও বেস প্রাইস লুকআপ বানানো
+        const menuLookup = {};
+        try {
+            const menuRes = await pool.query(
+                `SELECT * FROM menu_items WHERE restaurant_id = $1`,
+                [restId]
+            );
+            menuRes.rows.forEach(m => {
+                const key = String(m.name || '').trim().toLowerCase();
+                if (key) {
+                    menuLookup[key] = {
+                        cat: m.category || 'General',
+                        img: m.image_url || m.image || m.img || '',
+                        price: Number(m.price || 0)
+                    };
+                }
+            });
+        } catch (e) {
+            console.warn('Top items menu lookup warning:', e.message);
+        }
+
+        const parseItemList = (raw) => {
+            if (!raw) return [];
+            let parsed = raw;
+            if (typeof parsed === 'string') {
+                try { parsed = JSON.parse(parsed); } catch { return []; }
+            }
+            if (Array.isArray(parsed)) return parsed;
+            if (parsed && typeof parsed === 'object') return Object.values(parsed);
+            return [];
+        };
+
+        const itemMap = {};
+        const addItemsToMap = (list) => {
+            list.forEach(it => {
+                if (!it || typeof it !== 'object') return;
+                const name = String(it.name || it.title || it.item_name || it.dishName || it.itemName || '').trim();
+                if (!name) return;
+
+                const meta = menuLookup[name.toLowerCase()] || {};
+                const qty = Number(it.qty ?? it.quantity ?? it.count ?? 1) || 1;
+                const unitPrice = Number(it.price ?? it.rate ?? it.unit_price ?? it.offer_price ?? meta.price ?? 0) || 0;
+                const lineRev = Number(it.total ?? it.subtotal ?? 0) || (unitPrice * qty);
+
+                if (!itemMap[name]) {
+                    itemMap[name] = {
+                        name,
+                        cat: it.cat || it.category || meta.cat || 'General',
+                        img: it.img || it.image || it.image_url || meta.img || '',
+                        qty: 0,
+                        revenue: 0
+                    };
+                }
+                itemMap[name].qty += qty;
+                itemMap[name].revenue = Math.round((itemMap[name].revenue + lineRev) * 100) / 100;
+            });
+        };
+
+        // ২. আগে sales_invoices-এর সেভ করা items থেকে হিসাব করবে
+        try {
+            const invRes = await pool.query(
+                `SELECT * FROM sales_invoices
+                 WHERE restaurant_id = $1 AND created_at >= NOW() - ($2 || ' days')::INTERVAL`,
+                [restId, effectiveDays]
+            );
+            invRes.rows.forEach(row => {
+                const list = parseItemList(row.items ?? row.items_json ?? row.order_items);
+                if (list.length > 0) addItemsToMap(list);
+            });
+        } catch (e) {
+            console.warn('Top items sales_invoices warning:', e.message);
+        }
+
+        // ৩. পুরনো বিলগুলোতে items ফাঁকা থাকলে orders টেবিল থেকে ডেটা তুলে আনবে
+        if (Object.keys(itemMap).length === 0) {
+            try {
+                const ordRes = await pool.query(
+                    `SELECT * FROM orders WHERE restaurant_id = $1`,
+                    [restId]
+                );
+                ordRes.rows.forEach(o => {
+                    const st = String(o.status || '').toLowerCase();
+                    if (['cancelled', 'canceled', 'rejected'].includes(st)) return;
+
+                    const dt = o.created_at || o.createdAt || o.order_time || o.timestamp;
+                    if (dt) {
+                        const ms = new Date(dt).getTime();
+                        if (!Number.isNaN(ms) && ms < cutoffMs) return;
+                    }
+
+                    const list = parseItemList(o.items ?? o.items_json ?? o.order_items ?? o.cart ?? o.dishes);
+                    if (list.length > 0) addItemsToMap(list);
+                });
+            } catch (e) {
+                console.warn('Top items orders fallback warning:', e.message);
+            }
+        }
+
+        const sorted = Object.values(itemMap).sort((a, b) => b.revenue - a.revenue || b.qty - a.qty);
+        res.json({ success: true, itemMap, items: sorted });
+    } catch (err) {
+        console.error('❌ Top Items Error:', err.message);
+        res.status(500).json({ error: 'Top items load করা যায়নি।' });
+    }
+});
+
 // ================= STAFF / WAITER MANAGEMENT APIS (Enforces Pro Plan Max 2 Waiters) =================
 app.get('/api/admin/staff/:restaurantId', verifySubscription, async (req, res) => {
     try {
@@ -2363,37 +2487,46 @@ app.post('/api/billing/checkout', verifySubscription, async (req, res) => {
 
         const cleanAmount = Math.round((Number(amount) || 0) * 100) / 100;
 
-        let invoiceItems = req.body.items || req.body.orderItems || req.body.cart || [];
+        let invoiceItems = req.body.items || req.body.orderItems || req.body.cart || req.body.dishes || [];
         if (typeof invoiceItems === 'string') {
             try { invoiceItems = JSON.parse(invoiceItems); } catch { invoiceItems = []; }
         }
+        if (invoiceItems && !Array.isArray(invoiceItems) && typeof invoiceItems === 'object') {
+            invoiceItems = Object.values(invoiceItems);
+        }
 
-        // ফ্রন্টএন্ড থেকে items না এলে orders টেবিল থেকে ওই টেবিলের আইটেমগুলো অটো তুলে নেবে
         if (!Array.isArray(invoiceItems) || invoiceItems.length === 0) {
             try {
                 const ordRes = await pool.query(
-                    `SELECT * FROM orders
-                     WHERE restaurant_id = $1
-                       AND LOWER(BTRIM(COALESCE(table_no::text, ''))) = LOWER(BTRIM($2::text))
-                       AND created_at >= NOW() - INTERVAL '24 hours'
-                     ORDER BY created_at DESC`,
-                    [targetRestId, String(targetTableNo || '')]
+                    `SELECT * FROM orders WHERE restaurant_id = $1`,
+                    [targetRestId]
                 );
 
-                const activeRows = ordRes.rows.filter(o => {
+                const normTarget = String(targetTableNo || '').trim().toLowerCase();
+                const nowMs = Date.now();
+                const tableOrders = ordRes.rows.filter(o => {
                     const st = String(o.status || '').toLowerCase();
-                    return !['cancelled', 'canceled', 'paid', 'billed', 'settled'].includes(st);
+                    if (['cancelled', 'canceled', 'rejected'].includes(st)) return false;
+
+                    const oTable = String(o.table_no ?? o.table_name ?? o.table_number ?? o.table_id ?? '').trim().toLowerCase();
+                    if (normTarget && oTable && oTable !== normTarget) return false;
+
+                    const dt = o.created_at || o.createdAt || o.order_time;
+                    if (dt) {
+                        const ms = new Date(dt).getTime();
+                        if (!Number.isNaN(ms) && (nowMs - ms) > 24 * 60 * 60 * 1000) return false;
+                    }
+                    return true;
                 });
 
-                const sourceRows = activeRows.length > 0
-                    ? activeRows
-                    : ordRes.rows.filter(o => !['cancelled', 'canceled'].includes(String(o.status || '').toLowerCase())).slice(0, 3);
-
                 const collected = [];
-                for (const o of sourceRows) {
-                    let oItems = o.items ?? o.items_json ?? o.order_items ?? [];
+                for (const o of tableOrders) {
+                    let oItems = o.items ?? o.items_json ?? o.order_items ?? o.cart ?? [];
                     if (typeof oItems === 'string') {
                         try { oItems = JSON.parse(oItems); } catch { oItems = []; }
+                    }
+                    if (oItems && !Array.isArray(oItems) && typeof oItems === 'object') {
+                        oItems = Object.values(oItems);
                     }
                     if (Array.isArray(oItems)) collected.push(...oItems);
                 }
