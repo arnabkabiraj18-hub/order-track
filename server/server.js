@@ -1322,22 +1322,27 @@ app.get('/api/public/restaurant-info', async (req, res) => {
             ''
         ).trim();
 
-        if (!restId) {
-            return res.status(400).json({ error: 'Restaurant ID pawa jayni!' });
-        }
+        const allRests = await pool.query(`SELECT * FROM restaurants ORDER BY id ASC`);
+        let rest = null;
 
-        const allRests = await pool.query(`SELECT * FROM restaurants`);
-        const rest = allRests.rows.find(r =>
-            String(r.id ?? '') === restId || String(r.restaurant_id ?? '') === restId
-        );
+        if (restId) {
+            rest = allRests.rows.find(r =>
+                String(r.id ?? '') === restId || String(r.restaurant_id ?? '') === restId
+            );
+        } else if (allRests.rows.length > 0) {
+            // Purono QR code-e restId na thakle active restaurant fallback nebe
+            rest = allRests.rows[allRests.rows.length - 1];
+        }
 
         if (!rest) {
             return res.status(404).json({ error: 'Restaurant pawa jayni!' });
         }
 
+        const resolvedId = String(rest.restaurant_id || rest.id);
+
         res.json({
             success: true,
-            restaurantId: restId,
+            restaurantId: resolvedId,
             name: rest.restaurant_name || rest.name || rest.business_name || 'Restaurant',
             logo: rest.logo_url || rest.logo || rest.brand_logo || '',
             upiId: rest.upi_id || rest.upi || '',

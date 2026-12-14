@@ -1769,47 +1769,59 @@ async function fetchLiveOrders() {
 
             // Restaurant Name ও সিম্পল অটো-লোগো লোড (লোগো না থাকলে নামের অক্ষর দিয়ে নরমাল লোগো)
             if (CUSTOMER_REST_ID) {
-                try {
-                    const rRes = await fetch(`${API_BASE_URL}/api/public/restaurant-info?restaurantId=${encodeURIComponent(CUSTOMER_REST_ID)}`);
-                    const rData = await rRes.json().catch(() => ({}));
-                    if (rRes.ok && rData.name) {
-                        const nameEl = document.getElementById('restaurantName');
-                        const logoBox = document.getElementById('restaurantLogoBox');
-                        if (nameEl) nameEl.innerText = rData.name;
-                        document.title = `${rData.name} - Menu`;
+                // Restaurant Name, Logo o ID load (QR URL-e restId na thakleo fallback theke anbe)
+            try {
+                const infoUrl = CUSTOMER_REST_ID
+                    ? `${API_BASE_URL}/api/public/restaurant-info?restaurantId=${encodeURIComponent(CUSTOMER_REST_ID)}`
+                    : `${API_BASE_URL}/api/public/restaurant-info`;
+                const rRes = await fetch(infoUrl);
+                const rData = await rRes.json().catch(() => ({}));
 
-                        window._custGstEnabled = rData.gstEnabled !== false;
-                        if (rData.gstPercent > 0) window._custGstPercent = rData.gstPercent;
+                if (rRes.ok && rData.restaurantId) {
+                    RESTAURANT_ID = String(rData.restaurantId).trim();
+                    CUSTOMER_REST_ID = RESTAURANT_ID;
+                    sessionStorage.setItem('OT_CUST_REST_ID', RESTAURANT_ID);
+                    sessionStorage.setItem('CV_DEVICE_REST_ID', RESTAURANT_ID);
+                    localStorage.setItem('restaurantId', RESTAURANT_ID);
+                }
 
-                        if (logoBox) {
-                            if (rData.logo && String(rData.logo).trim()) {
-                                logoBox.innerHTML = `<img src="${rData.logo}" alt="${rData.name}" class="w-full h-full object-cover">`;
-                            } else {
-                                const words = String(rData.name).trim().split(/\s+/).filter(Boolean);
-                                logoBox.innerText = words.length >= 2
-                                    ? (words[0][0] + words[1][0]).toUpperCase()
-                                    : String(rData.name).slice(0, 2).toUpperCase();
-                            }
+                if (rRes.ok && rData.name) {
+                    const nameEl = document.getElementById('restaurantName');
+                    const logoBox = document.getElementById('restaurantLogoBox');
+                    if (nameEl) nameEl.innerText = rData.name;
+                    document.title = `${rData.name} - Menu`;
+
+                    window._custGstEnabled = rData.gstEnabled !== false;
+                    if (rData.gstPercent > 0) window._custGstPercent = rData.gstPercent;
+
+                    if (logoBox) {
+                        if (rData.logo && String(rData.logo).trim()) {
+                            logoBox.innerHTML = `<img src="${rData.logo}" alt="${rData.name}" class="w-full h-full object-cover">`;
+                        } else {
+                            const words = String(rData.name).trim().split(/\s+/).filter(Boolean);
+                            logoBox.innerText = words.length >= 2
+                                ? (words[0][0] + words[1][0]).toUpperCase()
+                                : String(rData.name).slice(0, 2).toUpperCase();
                         }
                     }
-                } catch {}
-
-                // Socket.IO রিয়েল-টাইম লাইভ স্ট্যাটাস আপডেট
-                if (typeof io !== 'undefined') {
-                    try {
-                        const custSocket = io(API_BASE_URL);
-                        custSocket.emit('join_restaurant', CUSTOMER_REST_ID);
-                        custSocket.on('order_status_updated', () => {
-                            if (typeof refreshCustomerLiveOrders === 'function') refreshCustomerLiveOrders();
-                        });
-                        custSocket.on('new_order_placed', () => {
-                            if (typeof refreshCustomerLiveOrders === 'function') refreshCustomerLiveOrders();
-                        });
-                        custSocket.on('table_cleared', () => {
-                            if (typeof refreshCustomerLiveOrders === 'function') refreshCustomerLiveOrders();
-                        });
-                    } catch {}
                 }
+            } catch {}
+
+            if (CUSTOMER_REST_ID && typeof io !== 'undefined') {
+                try {
+                    const custSocket = io(API_BASE_URL);
+                    custSocket.emit('join_restaurant', CUSTOMER_REST_ID);
+                    custSocket.on('order_status_updated', () => {
+                        if (typeof refreshCustomerLiveOrders === 'function') refreshCustomerLiveOrders();
+                    });
+                    custSocket.on('new_order_placed', () => {
+                        if (typeof refreshCustomerLiveOrders === 'function') refreshCustomerLiveOrders();
+                    });
+                    custSocket.on('table_cleared', () => {
+                        if (typeof refreshCustomerLiveOrders === 'function') refreshCustomerLiveOrders();
+                    });
+                } catch {}
+            }
             }
 
             if (typeof fetchMenuItems === 'function') await fetchMenuItems();
