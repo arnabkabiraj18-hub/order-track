@@ -2167,7 +2167,7 @@ app.get('/api/analytics/top-items', verifySubscription, async (req, res) => {
         const effectiveDays = Math.min(requestedDays, maxPlanDays);
         const cutoffMs = Date.now() - effectiveDays * 24 * 60 * 60 * 1000;
 
-        // ১. মেনু থেকে ক্যাটাগরি, ছবি ও বেস প্রাইস লুকআপ বানানো
+        // ১. মেনু থেকে ক্যাটাগরি, ছবি ও দাম সংগ্রহ
         const menuLookup = {};
         try {
             const menuRes = await pool.query(
@@ -2188,44 +2188,61 @@ app.get('/api/analytics/top-items', verifySubscription, async (req, res) => {
             console.warn('Top items menu lookup warning:', e.message);
         }
 
-        const parseItemList = (raw) => {
-            if (!raw) return [];
-            let parsed = raw;
-            if (typeof parsed === 'string') {
-                try { parsed = JSON.parse(parsed); } catch { return []; }
+        const addEntry = (targetMap, rawName, rawQty, rawTotal, rawUnitPrice, rawCat, rawImg) => {
+            const name = String(rawName || '').trim();
+            if (!name) return;
+
+            const meta = menuLookup[name.toLowerCase()] || {};
+            const qty = Number(rawQty) || 1;
+            const total = Number(rawTotal) > 0
+                ? Number(rawTotal)
+                : ((Number(rawUnitPrice) || meta.price || 0) * qty);
+
+            if (!targetMap[name]) {
+                targetMap[name] = {
+                    name,
+                    cat: rawCat || meta.cat || 'General',
+                    img: rawImg || meta.img || '',
+                    qty: 0,
+                    revenue: 0
+                };
             }
-            if (Array.isArray(parsed)) return parsed;
-            if (parsed && typeof parsed === 'object') return Object.values(parsed);
-            return [];
+            targetMap[name].qty += qty;
+            targetMap[name].revenue = Math.round((targetMap[name].revenue + total) * 100) / 100;
         };
 
-        const itemMap = {};
-        const addItemsToMap = (list) => {
-            list.forEach(it => {
-                if (!it || typeof it !== 'object') return;
-                const name = String(it.name || it.title || it.item_name || it.dishName || it.itemName || '').trim();
-                if (!name) return;
+        // ২. orders টেবিল থেকে হিসাব (প্রতিটা রো-তে item_name, qty, price থাকে)
+        const ordersMap = {};
+        let ordersQtySum = 0;
+        try {
+            const ordRes = await pool.query(
+                `SELECT * FROM orders WHERE restaurant_id = $1`,
+                [restId]
+            );
+            ordRes.rows.forEach(o => {
+                const st = String(o.status || '').toLowerCase();
+                if (['cancelled', 'canceled', 'rejected'].includes(st)) return;
 
-                const meta = menuLookup[name.toLowerCase()] || {};
-                const qty = Number(it.qty ?? it.quantity ?? it.count ?? 1) || 1;
-                const unitPrice = Number(it.price ?? it.rate ?? it.unit_price ?? it.offer_price ?? meta.price ?? 0) || 0;
-                const lineRev = Number(it.total ?? it.subtotal ?? 0) || (unitPrice * qty);
-
-                if (!itemMap[name]) {
-                    itemMap[name] = {
-                        name,
-                        cat: it.cat || it.category || meta.cat || 'General',
-                        img: it.img || it.image || it.image_url || meta.img || '',
-                        qty: 0,
-                        revenue: 0
-                    };
+                const dt = o.created_at || o.createdAt || o.order_time || o.timestamp;
+                if (dt) {
+                    const ms = new Date(dt).getTime();
+                    if (!Number.isNaN(ms) && ms < cutoffMs) return;
                 }
-                itemMap[name].qty += qty;
-                itemMap[name].revenue = Math.round((itemMap[name].revenue + lineRev) * 100) / 100;
-            });
-        };
 
-        // ২. আগে sales_invoices-এর সেভ করা items থেকে হিসাব করবে
+                if (o.item_name) {
+                    const q = Number(o.qty || 1) || 1;
+                    // orders.price আগেই unitPrice * qty হিসেবে সেভ করা আছে
+                    addEntry(ordersMap, o.item_name, q, Number(o.price || 0), 0, o.category, o.image_url);
+                    ordersQtySum += q;
+                }
+            });
+        } catch (e) {
+            console.warn('Top items orders query warning:', e.message);
+        }
+
+        // ৩. sales_invoices.items থেকে হিসাব (যদি orders টেবিল থেকে পুরনো রো ডিলিট হয়ে থাকে)
+        const invoicesMap = {};
+        let invoicesQtySum = 0;
         try {
             const invRes = await pool.query(
                 `SELECT * FROM sales_invoices
@@ -2233,39 +2250,34 @@ app.get('/api/analytics/top-items', verifySubscription, async (req, res) => {
                 [restId, effectiveDays]
             );
             invRes.rows.forEach(row => {
-                const list = parseItemList(row.items ?? row.items_json ?? row.order_items);
-                if (list.length > 0) addItemsToMap(list);
+                let list = row.items;
+                if (typeof list === 'string') {
+                    try { list = JSON.parse(list); } catch { list = []; }
+                }
+                if (!Array.isArray(list)) return;
+
+                list.forEach(it => {
+                    if (!it || typeof it !== 'object') return;
+                    const q = Number(it.qty ?? it.quantity ?? 1) || 1;
+                    addEntry(
+                        invoicesMap,
+                        it.name || it.item_name || it.title,
+                        q,
+                        Number(it.total ?? it.subtotal ?? 0),
+                        Number(it.price ?? it.rate ?? 0),
+                        it.cat || it.category,
+                        it.img || it.image || it.image_url
+                    );
+                    invoicesQtySum += q;
+                });
             });
         } catch (e) {
-            console.warn('Top items sales_invoices warning:', e.message);
+            console.warn('Top items invoices query warning:', e.message);
         }
 
-        // ৩. পুরনো বিলগুলোতে items ফাঁকা থাকলে orders টেবিল থেকে ডেটা তুলে আনবে
-        if (Object.keys(itemMap).length === 0) {
-            try {
-                const ordRes = await pool.query(
-                    `SELECT * FROM orders WHERE restaurant_id = $1`,
-                    [restId]
-                );
-                ordRes.rows.forEach(o => {
-                    const st = String(o.status || '').toLowerCase();
-                    if (['cancelled', 'canceled', 'rejected'].includes(st)) return;
-
-                    const dt = o.created_at || o.createdAt || o.order_time || o.timestamp;
-                    if (dt) {
-                        const ms = new Date(dt).getTime();
-                        if (!Number.isNaN(ms) && ms < cutoffMs) return;
-                    }
-
-                    const list = parseItemList(o.items ?? o.items_json ?? o.order_items ?? o.cart ?? o.dishes);
-                    if (list.length > 0) addItemsToMap(list);
-                });
-            } catch (e) {
-                console.warn('Top items orders fallback warning:', e.message);
-            }
-        }
-
+        const itemMap = ordersQtySum >= invoicesQtySum ? ordersMap : invoicesMap;
         const sorted = Object.values(itemMap).sort((a, b) => b.revenue - a.revenue || b.qty - a.qty);
+
         res.json({ success: true, itemMap, items: sorted });
     } catch (err) {
         console.error('❌ Top Items Error:', err.message);
@@ -2508,7 +2520,7 @@ app.post('/api/billing/checkout', verifySubscription, async (req, res) => {
                     const st = String(o.status || '').toLowerCase();
                     if (['cancelled', 'canceled', 'rejected'].includes(st)) return false;
 
-                    const oTable = String(o.table_no ?? o.table_name ?? o.table_number ?? o.table_id ?? '').trim().toLowerCase();
+                    const oTable = String(o.table_no ?? o.table_name ?? o.table_number ?? '').trim().toLowerCase();
                     if (normTarget && oTable && oTable !== normTarget) return false;
 
                     const dt = o.created_at || o.createdAt || o.order_time;
@@ -2519,16 +2531,28 @@ app.post('/api/billing/checkout', verifySubscription, async (req, res) => {
                     return true;
                 });
 
+                // আগে Unpaid অর্ডারগুলো নেবে; না থাকলে ওই টেবিলের রিসেন্ট অর্ডার নেবে
+                const unpaidOnly = tableOrders.filter(o => String(o.payment || '').toLowerCase() !== 'paid');
+                const sourceRows = unpaidOnly.length > 0 ? unpaidOnly : tableOrders;
+
                 const collected = [];
-                for (const o of tableOrders) {
-                    let oItems = o.items ?? o.items_json ?? o.order_items ?? o.cart ?? [];
-                    if (typeof oItems === 'string') {
-                        try { oItems = JSON.parse(oItems); } catch { oItems = []; }
+                for (const o of sourceRows) {
+                    if (o.item_name) {
+                        const q = Number(o.qty || 1) || 1;
+                        const lineTotal = Number(o.price || 0) || 0; // orders টেবিলে price = unitPrice * qty
+                        collected.push({
+                            name: String(o.item_name).trim(),
+                            qty: q,
+                            price: q > 0 ? Math.round((lineTotal / q) * 100) / 100 : lineTotal,
+                            total: lineTotal
+                        });
+                    } else {
+                        let oItems = o.items ?? o.items_json ?? o.order_items ?? [];
+                        if (typeof oItems === 'string') {
+                            try { oItems = JSON.parse(oItems); } catch { oItems = []; }
+                        }
+                        if (Array.isArray(oItems)) collected.push(...oItems);
                     }
-                    if (oItems && !Array.isArray(oItems) && typeof oItems === 'object') {
-                        oItems = Object.values(oItems);
-                    }
-                    if (Array.isArray(oItems)) collected.push(...oItems);
                 }
                 invoiceItems = collected;
             } catch (itemErr) {
