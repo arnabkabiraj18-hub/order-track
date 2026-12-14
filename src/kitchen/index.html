@@ -547,7 +547,7 @@ if (typeof io === 'function') {
 
             for (let k in rawOrders) {
                 const o = rawOrders[k];
-                if (o.skip_kitchen === true || o.is_pantry === true || o.kitchen_status === 'HandedOver' || o.status === 'Served') continue;
+                if (o.skip_kitchen === true || o.is_pantry === true || String(o.station || '').toLowerCase() === 'pantry' || o.kitchen_status === 'HandedOver' || o.status === 'Served') continue;
 
                 const t = String(o.table_no || "1");
                 const cat = (o.category || '').toLowerCase();
@@ -577,7 +577,7 @@ if (typeof io === 'function') {
 
             tables.forEach(t => {
                 const items = grps[t];
-                const isTakeawayParcel = t.startsWith("PARCEL-");
+                const isTakeawayParcel = t.toUpperCase().startsWith("PARCEL-") || items.some(i => i.is_parcel === true || /parcel/i.test(String(i.order_type || '')));
                 const allReady = items.every(i => i.status === 'Ready');
                 const hasAnyReady = items.some(i => i.status === 'Ready');
                 const ticketTime = new Date(items[0].created_at || now).getTime();

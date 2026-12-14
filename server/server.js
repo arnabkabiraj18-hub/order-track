@@ -77,6 +77,15 @@ async function ensureAuthColumns() {
             ALTER TABLE sales_invoices
             ADD COLUMN IF NOT EXISTS items JSONB DEFAULT '[]'::jsonb;
         `);
+        await pool.query(`
+            ALTER TABLE orders
+            ADD COLUMN IF NOT EXISTS is_pantry BOOLEAN DEFAULT FALSE,
+            ADD COLUMN IF NOT EXISTS is_parcel BOOLEAN DEFAULT FALSE,
+            ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '',
+            ADD COLUMN IF NOT EXISTS payment_mode VARCHAR(50) DEFAULT 'Cash',
+            ADD COLUMN IF NOT EXISTS order_type VARCHAR(50) DEFAULT 'Dine-In',
+            ADD COLUMN IF NOT EXISTS station VARCHAR(50) DEFAULT 'Kitchen';
+        `);
         console.log("✅ Auth & Restaurant Settings columns verified.");
     } catch (e) {
         console.error("⚠️ Schema check warning:", e.message);
@@ -1302,54 +1311,150 @@ app.get('/api/public/menu/:restaurantId', async (req, res) => {
     }
 });
 
+// Customer QR page theke Restaurant Name ar Logo anar public API
+app.get('/api/public/restaurant-info', async (req, res) => {
+    try {
+        const restId = String(
+            req.query.restaurantId ||
+            req.query.restId ||
+            req.query.r ||
+            req.headers['x-restaurant-id'] ||
+            ''
+        ).trim();
+
+        if (!restId) {
+            return res.status(400).json({ error: 'Restaurant ID pawa jayni!' });
+        }
+
+        const allRests = await pool.query(`SELECT * FROM restaurants`);
+        const rest = allRests.rows.find(r =>
+            String(r.id ?? '') === restId || String(r.restaurant_id ?? '') === restId
+        );
+
+        if (!rest) {
+            return res.status(404).json({ error: 'Restaurant pawa jayni!' });
+        }
+
+        res.json({
+            success: true,
+            restaurantId: restId,
+            name: rest.restaurant_name || rest.name || rest.business_name || 'Restaurant',
+            logo: rest.logo_url || rest.logo || rest.brand_logo || '',
+            upiId: rest.upi_id || rest.upi || '',
+            gstEnabled: Boolean(rest.gst_enabled),
+            gstPercent: Number(rest.gst_percent || 0)
+        });
+    } catch (err) {
+        console.error('Public restaurant-info error:', err.message);
+        res.status(500).json({ error: 'Restaurant info load hoyni.' });
+    }
+});
+
+// Order Place Route (Dine-In + Parcel + Pantry Direct-to-Waiter support)
 app.post(['/api/orders', '/api/public/orders'], async (req, res) => {
-    const restaurantId =
+    const restaurantId = String(
         req.body.restaurantId ||
         req.body.restaurant_id ||
-        req.headers['x-restaurant-id'];
+        req.body.restId ||
+        req.query.restaurantId ||
+        req.headers['x-restaurant-id'] ||
+        ''
+    ).trim();
 
-    const tableNo =
-        req.body.tableNo ??
-        req.body.table_no ??
-        req.body.table ??
-        'Counter';
+    const rawTable = String(req.body.tableNo ?? req.body.table_no ?? req.body.table ?? '1').trim();
+    const orderTypeRaw = String(req.body.orderType || req.body.order_type || '').trim();
+    const isParcel = Boolean(
+        req.body.is_parcel === true ||
+        req.body.isParcel === true ||
+        /parcel|takeaway|take-away|packing/i.test(orderTypeRaw) ||
+        /^parcel/i.test(rawTable)
+    );
 
-    const customerName = req.body.customerName || req.body.customer_name || 'Guest';
-    const customerPhone = req.body.customerPhone || req.body.customer_phone || 'N/A';
+    const orderType = isParcel ? 'Parcel' : 'Dine-In';
+    const customerName = String(req.body.customerName || req.body.customer_name || req.body.name || '').trim() || 'Guest';
+    const customerPhone = String(req.body.customerPhone || req.body.customer_phone || req.body.phone || '').trim() || 'N/A';
+    const notes = String(req.body.notes || req.body.special_instructions || '').trim();
+    const paymentMode = String(req.body.payment_mode || req.body.paymentMode || 'Cash').trim();
 
-    // Array hisebe items ele seta nebe, ar single item pathaleo handle korbe
+    let tableNo = rawTable || '1';
+    if (isParcel && !/^parcel-/i.test(tableNo)) {
+        const cleanTag = (/^(parcel|counter|takeaway|1)$/i.test(tableNo))
+            ? (customerName !== 'Guest' ? customerName : String(Math.floor(100 + Math.random() * 900)))
+            : tableNo;
+        tableNo = `PARCEL-${cleanTag}`;
+    }
+
     let items = req.body.items;
     if (!Array.isArray(items) || items.length === 0) {
         if (req.body.item_name || req.body.name) {
             items = [{
                 name: req.body.item_name || req.body.name,
                 qty: req.body.qty || req.body.quantity || 1,
-                price: req.body.price
+                price: req.body.price,
+                is_pantry: req.body.is_pantry,
+                isPantry: req.body.isPantry,
+                station: req.body.station || req.body.station_routing
             }];
         }
     }
 
     if (!restaurantId || !items || items.length === 0) {
-        return res.status(400).json({ error: "Missing required order data!" });
+        return res.status(400).json({ error: "Missing required order data (restaurantId or items)!" });
     }
 
     try {
+        // মেনু টেবিল থেকে কোন আইটেম Pantry আর কোনটা Kitchen তা চেক করা
+        const pantryLookup = {};
+        try {
+            const menuRes = await pool.query(`SELECT * FROM menu_items WHERE restaurant_id = $1`, [restaurantId]);
+            menuRes.rows.forEach(m => {
+                const key = String(m.name || '').trim().toLowerCase();
+                if (key) {
+                    const stRaw = String(m.station_routing || m.station || m.department || '').toLowerCase();
+                    pantryLookup[key] = Boolean(m.is_pantry === true || /pantry|bar|counter|waiter|cold/i.test(stRaw));
+                }
+            });
+        } catch {}
+
         const insertedOrders = [];
         for (const item of items) {
-            const itemName = item.name || item.item_name || 'Item';
-            const qty = Number(item.qty || item.quantity || 1);
-            const unitPrice = Number(item.price ?? 50);
+            const itemName = String(item.name || item.item_name || 'Item').trim();
+            const qty = Number(item.qty || item.quantity || 1) || 1;
+            // ফ্রন্টএন্ড থেকে একক আইটেমের ক্ষেত্রে price আগেই (price * qty) হিসেবে আসে, আর items অ্যারে এলে unitPrice * qty হয়
+            const rawPrice = Number(item.price ?? 0) || 0;
+            const totalLinePrice = Array.isArray(req.body.items)
+                ? Math.round(rawPrice * qty * 100) / 100
+                : Math.round(rawPrice * 100) / 100;
+
+            const isPantry = Boolean(
+                item.is_pantry === true ||
+                item.isPantry === true ||
+                req.body.is_pantry === true ||
+                /pantry|bar|counter|waiter|cold/i.test(String(item.station || '')) ||
+                pantryLookup[itemName.toLowerCase()] === true
+            );
+
+            const station = isPantry ? 'Pantry' : 'Kitchen';
 
             const result = await pool.query(
-                `INSERT INTO orders (restaurant_id, table_no, item_name, qty, price, status, payment, customer_name, customer_phone)
-                 VALUES ($1, $2, $3, $4, $5, 'Pending', 'Unpaid', $6, $7) RETURNING *`,
-                [restaurantId, String(tableNo), itemName, qty, unitPrice * qty, customerName, customerPhone]
+                `INSERT INTO orders (
+                    restaurant_id, table_no, item_name, qty, price, status, payment,
+                    customer_name, customer_phone, is_pantry, is_parcel, notes, payment_mode, order_type, station
+                 )
+                 VALUES ($1, $2, $3, $4, $5, 'Pending', 'Unpaid', $6, $7, $8, $9, $10, $11, $12, $13)
+                 RETURNING *`,
+                [
+                    restaurantId, tableNo, itemName, qty, totalLinePrice,
+                    customerName, customerPhone, isPantry, isParcel, notes, paymentMode, orderType, station
+                ]
             );
             insertedOrders.push(result.rows[0]);
         }
 
         if (typeof io !== 'undefined') {
-            io.to(`resto_${restaurantId}`).emit('new_order_placed', { tableNo, orders: insertedOrders });
+            const payload = { tableNo, orderType, isParcel, orders: insertedOrders };
+            io.to(`resto_${restaurantId}`).emit('new_order_placed', payload);
+            io.to(restaurantId).emit('new_order_placed', payload);
         }
 
         res.status(201).json({ success: true, orders: insertedOrders });
@@ -1801,8 +1906,101 @@ async function getCombosHandler(req, res) {
     }
 }
 
-app.get('/api/combos', verifySubscription, getCombosHandler);
-app.get('/api/combos/:restaurantId', verifySubscription, getCombosHandler);
+// Public + Admin Combos API (Customer QR পেজে শুধু Active Combo দেখাবে)
+app.get(['/api/combos', '/api/combos/:restaurantId', '/api/public/combos', '/api/public/combos/:restaurantId'], async (req, res) => {
+    try {
+        const restId = String(
+            req.params.restaurantId ||
+            req.headers['x-restaurant-id'] ||
+            req.query.restaurantId ||
+            req.query.restId ||
+            req.query.r ||
+            ''
+        ).trim();
+
+        if (!restId) {
+            return res.status(400).json({ error: 'Restaurant ID পাওয়া যায়নি!' });
+        }
+
+        const isPublicReq = req.path.includes('/public/') || req.query.activeOnly === 'true';
+
+        const result = await pool.query(
+            `SELECT * FROM menu_combos
+             WHERE restaurant_id = $1
+             ORDER BY id DESC`,
+            [restId]
+        );
+
+        let rows = result.rows.map(r => {
+            if (typeof formatComboRow === 'function') return formatComboRow(r);
+            let dishes = r.included_dishes || r.items || [];
+            if (typeof dishes === 'string') {
+                try { dishes = JSON.parse(dishes); } catch { dishes = []; }
+            }
+            const isActive = r.available !== false && r.active !== false;
+            return {
+                ...r,
+                title: r.name || r.title,
+                offer_price: Number(r.price ?? r.offer_price ?? 0),
+                mrp: Number(r.original_price ?? r.mrp ?? r.price ?? 0),
+                included_dishes: Array.isArray(dishes) ? dishes : [],
+                active: isActive,
+                available: isActive
+            };
+        });
+
+        if (isPublicReq) {
+            rows = rows.filter(c => c.active !== false && c.available !== false);
+        }
+
+        res.json({ success: true, combos: rows, data: rows });
+    } catch (err) {
+        console.error('❌ Fetch Combos Error:', err.message);
+        res.status(500).json({ error: 'Combos load করা যায়নি।' });
+    }
+});
+
+// Customer মোবাইলে Live Order Status চেক করার Public API
+app.get('/api/public/orders', async (req, res) => {
+    try {
+        const restId = String(
+            req.query.restaurantId ||
+            req.query.restId ||
+            req.query.r ||
+            req.headers['x-restaurant-id'] ||
+            ''
+        ).trim();
+
+        const rawTable = String(req.query.tableNo || req.query.table || '').trim();
+        if (!restId) {
+            return res.status(400).json({ error: 'Restaurant ID পাওয়া যায়নি!' });
+        }
+
+        const result = await pool.query(
+            `SELECT * FROM orders
+             WHERE restaurant_id = $1
+               AND LOWER(COALESCE(payment, 'unpaid')) <> 'paid'
+               AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled', 'rejected', 'paid', 'billed', 'completed', 'settled')
+               AND created_at >= NOW() - INTERVAL '12 hours'
+             ORDER BY created_at ASC`,
+            [restId]
+        );
+
+        let orders = result.rows;
+        if (rawTable) {
+            const normTarget = rawTable.toLowerCase().replace(/^(table|t)[-\s]*/i, '').trim();
+            orders = orders.filter(o => {
+                const oNorm = String(o.table_no ?? '').toLowerCase().replace(/^(table|t)[-\s]*/i, '').trim();
+                return oNorm === normTarget;
+            });
+        }
+
+        res.json({ success: true, orders });
+    } catch (err) {
+        console.error('GET /api/public/orders error:', err.message);
+        res.status(500).json({ error: 'Orders load করা যায়নি।' });
+    }
+});
 
 app.post('/api/combos', verifySubscription, async (req, res) => {
     try {
