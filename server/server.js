@@ -2635,11 +2635,85 @@ async function ensureServiceCallsTable() {
 }
 
 // 1. Active Service Calls লোড করা (Waiter পেজের জন্য)
+// ৩০ মিনিটের বেশি বসে থাকা টেবিল চেক করে Waiter-এর Service Tab-এ অটো কল পাঠানো
+async function checkOvertimeTablesAndAlert(specificRestId = null) {
+    try {
+        await ensureServiceCallsTable();
+
+        const query = `
+            SELECT restaurant_id,
+                   table_no,
+                   MIN(created_at) AS first_order_at,
+                   BOOL_OR(LOWER(COALESCE(status, '')) IN ('bill requested', 'bill_requested', 'billing')) AS has_bill_req,
+                   BOOL_OR(LOWER(COALESCE(status, '')) IN ('served', 'delivered')) AS has_served
+            FROM orders
+            WHERE LOWER(COALESCE(payment, 'unpaid')) <> 'paid'
+              AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled', 'rejected', 'paid', 'billed', 'completed', 'settled')
+              AND COALESCE(BTRIM(table_no::text), '') <> ''
+              AND LOWER(BTRIM(table_no::text)) NOT IN ('counter', 'takeaway', 'parcel', 'delivery')
+              AND created_at >= NOW() - INTERVAL '12 hours'
+              AND ($1::text IS NULL OR restaurant_id = $1)
+            GROUP BY restaurant_id, table_no
+            HAVING MIN(created_at) <= NOW() - INTERVAL '30 minutes'
+        `;
+
+        const overdueRes = await pool.query(query, [specificRestId || null]);
+
+        for (const row of overdueRes.rows) {
+            // বিল রিকোয়েস্ট হয়ে গেলে বা খাবার এখনো সার্ভ না হলে অ্যালার্ট পাঠাবে না
+            if (row.has_bill_req || !row.has_served) continue;
+
+            const restId = String(row.restaurant_id);
+            const tableNo = String(row.table_no);
+            const firstOrderAt = row.first_order_at;
+
+            // এই সেশনে (এই কাস্টমার বসার পর) আগেই ৩০ মিনিটের কল পাঠানো হয়েছে কিনা চেক
+            const alreadySent = await pool.query(
+                `SELECT id FROM service_calls
+                 WHERE restaurant_id = $1
+                   AND LOWER(BTRIM(table_no::text)) = LOWER(BTRIM($2::text))
+                   AND reason ILIKE '%30 min%'
+                   AND created_at >= $3
+                 LIMIT 1`,
+                [restId, tableNo, firstOrderAt]
+            );
+
+            if (alreadySent.rows.length > 0) continue;
+
+            const reason = `⏰ Table ${tableNo} — 30 minit er opore bose ache!`;
+            const inserted = await pool.query(
+                `INSERT INTO service_calls (restaurant_id, table_no, reason, status)
+                 VALUES ($1, $2, $3, 'Pending') RETURNING *`,
+                [restId, tableNo, reason]
+            );
+
+            const call = inserted.rows[0];
+            if (typeof io !== 'undefined' && call) {
+                io.to(`resto_${restId}`).emit('new_service_call', call);
+                io.to(restId).emit('new_service_call', call);
+            }
+        }
+    } catch (err) {
+        console.warn('Overtime 30-min table check skipped:', err.message);
+    }
+}
+
+// প্রতি ১ মিনিট পরপর অটো ব্যাকগ্রাউন্ড চেক চলবে
+if (!global._overtimeTableAlertTimer) {
+    global._overtimeTableAlertTimer = setInterval(() => {
+        checkOvertimeTablesAndAlert();
+    }, 60 * 1000);
+}
+
+// 1. Active Service Calls লোড করা (Waiter পেজের জন্য)
 app.get('/api/calls', async (req, res) => {
     try {
         await ensureServiceCallsTable();
         const restId = req.headers['x-restaurant-id'] || req.query.restaurantId || req.query.restaurant_id;
         if (!restId) return res.status(400).json({ error: 'Missing restaurantId' });
+
+        // Waiter পেজ লোড/রিফ্রেশ করলেই ৩০+ মিনিটের টেবিল চেক করে নেবে
+        await checkOvertimeTablesAndAlert(String(restId));
 
         const result = await pool.query(
             `SELECT * FROM service_calls
@@ -2707,6 +2781,93 @@ app.patch('/api/calls/:id', async (req, res) => {
         res.status(500).json({ error: 'Failed to update service call' });
     }
 });
+
+// Admin Dashboard: Force Reset / Clear Table (Unpaid orders + Pending service calls clear)
+async function handleClearTable(req, res) {
+    try {
+        const rawTable = String(req.params.tableNo || req.body?.tableNo || '').trim();
+        const restId = String(
+            req.headers['x-restaurant-id'] ||
+            req.query?.restaurantId ||
+            req.body?.restaurantId ||
+            req.restaurantId ||
+            ''
+        ).trim();
+
+        if (!restId || !rawTable) {
+            return res.status(400).json({ error: 'Restaurant ID বা Table No পাওয়া যায়নি!' });
+        }
+
+        const normTable = rawTable.toLowerCase().replace(/^(table|t)[-\s]*/i, '').trim();
+
+        // ১. ওই টেবিলের সব Unpaid / অ্যাকটিভ অর্ডার ডিলিট করা (Paid অর্ডার রেখে দেওয়া যাতে Analytics নষ্ট না হয়)
+        const delOrders = await pool.query(
+            `DELETE FROM orders
+             WHERE restaurant_id = $1
+               AND (
+                   LOWER(BTRIM(COALESCE(table_no::text, ''))) = LOWER(BTRIM($2::text))
+                   OR REGEXP_REPLACE(LOWER(BTRIM(COALESCE(table_no::text, ''))), '^(table|t)[-\\s]*', '') = $3
+               )
+               AND LOWER(COALESCE(payment, 'unpaid')) <> 'paid'
+               AND LOWER(COALESCE(status, '')) NOT IN ('paid', 'completed', 'billed', 'settled')
+             RETURNING id`,
+            [restId, rawTable, normTable]
+        );
+
+        // ২. ওই টেবিলে Paid কোনো অর্ডার যদি এখনো Served/Bill Requested স্ট্যাটাসে আটকে থাকে, সেটাকে Completed করে দেওয়া
+        await pool.query(
+            `UPDATE orders
+             SET status = 'Completed'
+             WHERE restaurant_id = $1
+               AND (
+                   LOWER(BTRIM(COALESCE(table_no::text, ''))) = LOWER(BTRIM($2::text))
+                   OR REGEXP_REPLACE(LOWER(BTRIM(COALESCE(table_no::text, ''))), '^(table|t)[-\\s]*', '') = $3
+               )
+               AND LOWER(COALESCE(payment, '')) = 'paid'
+               AND LOWER(COALESCE(status, '')) NOT IN ('completed', 'paid', 'billed', 'settled', 'cancelled', 'canceled')`,
+            [restId, rawTable, normTable]
+        );
+
+        // ৩. ওই টেবিলের সব Pending Service Call (৩০ মিনিটের অটো কল সহ) Resolve করে দেওয়া
+        try {
+            await ensureServiceCallsTable();
+            await pool.query(
+                `UPDATE service_calls
+                 SET status = 'Resolved'
+                 WHERE restaurant_id = $1
+                   AND (
+                       LOWER(BTRIM(COALESCE(table_no::text, ''))) = LOWER(BTRIM($2::text))
+                       OR REGEXP_REPLACE(LOWER(BTRIM(COALESCE(table_no::text, ''))), '^(table|t)[-\\s]*', '') = $3
+                   )
+                   AND LOWER(COALESCE(status, 'pending')) NOT IN ('resolved', 'completed', 'done')`,
+                [restId, rawTable, normTable]
+            );
+        } catch (callErr) {
+            console.warn('Clear table service_calls skipped:', callErr.message);
+        }
+
+        // ৪. Kitchen, Waiter, Admin ও Customer স্ক্রিনে লাইভ আপডেট পাঠানো
+        if (typeof io !== 'undefined') {
+            const payload = { tableNo: rawTable, restaurantId: restId, cleared: true };
+            io.to(`resto_${restId}`).emit('table_cleared', payload);
+            io.to(`resto_${restId}`).emit('order_status_updated', payload);
+            io.to(`resto_${restId}`).emit('service_call_updated', payload);
+            io.to(restId).emit('table_cleared', payload);
+        }
+
+        res.json({
+            success: true,
+            clearedOrders: delOrders.rowCount,
+            message: `Table ${rawTable} সম্পূর্ণ রিসেট করা হয়েছে!`
+        });
+    } catch (err) {
+        console.error('❌ Clear Table Error:', err.message);
+        res.status(500).json({ error: 'Table reset করা যায়নি: ' + err.message });
+    }
+}
+
+app.delete('/api/orders/table/:tableNo/clear', handleClearTable);
+app.post('/api/tables/:tableNo/reset', handleClearTable);
 
 // GET /api/pins - রেস্তোরাঁর কিচেন, ওয়েটার ও বিলিং পিন আনা
 app.get('/api/pins', async (req, res) => {

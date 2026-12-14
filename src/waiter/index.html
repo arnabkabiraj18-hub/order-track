@@ -1056,22 +1056,29 @@ function isDirectPantryItem(name, category) {
             activeCalls.forEach(c => {
                 const tNo = c.table_no ?? c.tableNo ?? c.table ?? '1';
                 const reason = c.reason || c.type || c.call_type || c.message || 'Waiter Call';
+                const isOvertime = /30\s*min/i.test(reason);
+
                 const div = document.createElement('div');
-                div.className = "bg-red-50/80 rounded-2xl p-3.5 border border-red-200 flex items-center justify-between gap-3 shadow-xs";
+                div.className = isOvertime
+                    ? "bg-purple-50/90 rounded-2xl p-3.5 border border-purple-300 flex items-center justify-between gap-3 shadow-xs"
+                    : "bg-red-50/80 rounded-2xl p-3.5 border border-red-200 flex items-center justify-between gap-3 shadow-xs";
+
                 div.innerHTML = `
                     <div class="flex items-center gap-2.5 overflow-hidden">
-                        <span class="w-9 h-9 rounded-xl bg-red-600 text-white flex items-center justify-center font-bold flex-shrink-0">
-                            <span class="material-symbols-outlined text-base">notifications_active</span>
+                        <span class="w-9 h-9 rounded-xl ${isOvertime ? 'bg-purple-600' : 'bg-red-600'} text-white flex items-center justify-center font-bold flex-shrink-0">
+                            <span class="material-symbols-outlined text-base">${isOvertime ? 'schedule' : 'notifications_active'}</span>
                         </span>
                         <div class="overflow-hidden">
                             <div class="flex items-center gap-1.5">
-                                <span class="px-2 py-0.5 bg-red-200 text-red-900 rounded font-extrabold text-[10px]">T-${tNo}</span>
-                                <h4 class="font-bold text-xs text-red-950 truncate">${reason}</h4>
+                                <span class="px-2 py-0.5 ${isOvertime ? 'bg-purple-200 text-purple-900' : 'bg-red-200 text-red-900'} rounded font-extrabold text-[10px]">T-${tNo}</span>
+                                <h4 class="font-bold text-xs ${isOvertime ? 'text-purple-950' : 'text-red-950'} truncate">${reason}</h4>
                             </div>
-                            <p class="text-[10px] text-red-700 font-medium mt-0.5">Customer requested assistance</p>
+                            <p class="text-[10px] ${isOvertime ? 'text-purple-700' : 'text-red-700'} font-medium mt-0.5">
+                                ${isOvertime ? '30 minit er opore bose ache — table check korun' : 'Customer requested assistance'}
+                            </p>
                         </div>
                     </div>
-                    <button type="button" onclick="resolveServiceCall('${c.key}')" class="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 flex-shrink-0">
+                    <button type="button" onclick="resolveServiceCall('${c.key}')" class="px-3.5 py-2 ${isOvertime ? 'bg-purple-600 hover:bg-purple-700' : 'bg-red-600 hover:bg-red-700'} text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 flex-shrink-0">
                         Attend
                     </button>
                 `;

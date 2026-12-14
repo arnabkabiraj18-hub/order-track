@@ -264,12 +264,14 @@
                             </h3>
                             <p class="text-xs text-on-surface-variant font-medium">ক্লিক করে যেকোনো টেবিল রিমোটলি ক্লিয়ার বা রিসেট করতে পারবেন</p>
                         </div>
-                        <div class="flex items-center gap-3 text-xs font-bold text-on-surface-variant flex-wrap">
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-secondary"></span> Seated</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Cooking</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-primary animate-pulse"></span> Bill Req</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Needs Clean</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-gray-300"></span> Free</span>
+                        <div class="flex items-center gap-3 text-[11px] font-bold text-on-surface-variant flex-wrap">
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-white border border-gray-400"></span> Free</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span> Ordered</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span> Cooking</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> Food Ready</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Served</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background: linear-gradient(135deg, #10b981 50%, #7c3aed 50%);"></span> 30m+ Seated</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse"></span> Bill Req</span>
                         </div>
                     </div>
 
@@ -1857,16 +1859,45 @@ if (!window._adminFloorTimerStarted) {
 }
 
         async function adminForceResetTable(t) {
-            if (confirm(`Table ${t} কি সম্পূর্ণ রিসেট করে খালি করতে চান?`)) {
-                try {
-                    await fetch(`${API_BASE_URL}/api/orders/table/${t}/clear`, {
-                        method: 'DELETE',
-                        headers: { 'x-restaurant-id': RESTAURANT_ID }
-                    });
+            if (!confirm(`Table ${t} কি সম্পূর্ণ রিসেট করে খালি করতে চান?`)) return;
+
+            const apiBase = (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
+                (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
+                    ? API_BASE_URL
+                    : "https://order-track-qibw.onrender.com");
+
+            const restId = (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
+
+            try {
+                const headers = { 'x-restaurant-id': restId };
+                const token = localStorage.getItem('token');
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+
+                const res = await fetch(`${apiBase}/api/orders/table/${encodeURIComponent(t)}/clear`, {
+                    method: 'DELETE',
+                    headers
+                });
+
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert('❌ ' + (data.error || `Table reset হয়নি (Error ${res.status})`));
+                    return;
+                }
+
+                if (typeof dirtyTablesMap !== 'undefined' && dirtyTablesMap) {
                     delete dirtyTablesMap[t];
-                    fetchDashboardOrders();
-                    alert(`✅ Table ${t} রিসেট করা হয়েছে!`);
-                } catch(e) { alert("Error clearing table"); }
+                }
+                if (typeof fetchDashboardOrders === 'function') {
+                    await fetchDashboardOrders();
+                }
+                alert(`✅ Table ${t} সম্পূর্ণ রিসেট করা হয়েছে!`);
+            } catch (e) {
+                console.error('adminForceResetTable error:', e);
+                alert("❌ Error clearing table: " + e.message);
             }
         }
 
