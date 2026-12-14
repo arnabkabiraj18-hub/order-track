@@ -531,52 +531,34 @@
             ? "https://order-track-qibw.onrender.com"
             : window.location.origin;
 
-        const _qParams = new URLSearchParams(window.location.search);
-        const CUSTOMER_REST_ID = String(
-            _qParams.get('restaurantId') ||
-            _qParams.get('restId') ||
-            _qParams.get('r') ||
-            _qParams.get('id') ||
-            sessionStorage.getItem('OT_CUST_REST_ID') ||
-            localStorage.getItem('restaurantId') ||
-            (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '') ||
+        // 1. QR URL থেকে Restaurant ID ধরা (Desktop + Mobile QR দুটোতেই কাজ করবে)
+        const urlParams = new URLSearchParams(window.location.search);
+        const _urlRestId = String(
+            urlParams.get('restId') ||
+            urlParams.get('restaurantId') ||
+            urlParams.get('rest') ||
+            urlParams.get('r') ||
+            urlParams.get('id') ||
             ''
         ).trim();
 
-        const CUSTOMER_TABLE_NO = String(
-            _qParams.get('table') ||
-            _qParams.get('tableNo') ||
-            _qParams.get('t') ||
-            sessionStorage.getItem('OT_CUST_TABLE_NO') ||
-            (typeof currentTableNumber !== 'undefined' ? currentTableNumber : '') ||
-            '1'
+        if (_urlRestId) {
+            sessionStorage.setItem('CV_DEVICE_REST_ID', _urlRestId);
+            sessionStorage.setItem('OT_CUST_REST_ID', _urlRestId);
+            localStorage.setItem('restaurantId', _urlRestId);
+        }
+
+        const RESTAURANT_ID = String(
+            _urlRestId ||
+            sessionStorage.getItem('OT_CUST_REST_ID') ||
+            sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+            sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+            localStorage.getItem('restaurantId') ||
+            ''
         ).trim();
 
-        if (CUSTOMER_REST_ID) {
-            sessionStorage.setItem('OT_CUST_REST_ID', CUSTOMER_REST_ID);
-            try { window.RESTAURANT_ID = CUSTOMER_REST_ID; } catch {}
-        }
-        if (CUSTOMER_TABLE_NO) {
-            sessionStorage.setItem('OT_CUST_TABLE_NO', CUSTOMER_TABLE_NO);
-            try { window.currentTableNumber = CUSTOMER_TABLE_NO; } catch {}
-        }
+        const CUSTOMER_REST_ID = RESTAURANT_ID;
 
-const _urlRestId =
-    _urlParams.get('restId') ||
-    _urlParams.get('restaurantId') ||
-    _urlParams.get('rest') ||
-    _urlParams.get('r');
-
-if (_urlRestId) {
-    sessionStorage.setItem('CV_DEVICE_REST_ID', _urlRestId);
-    localStorage.setItem('restaurantId', _urlRestId);
-}
-
-const RESTAURANT_ID =
-    _urlRestId ||
-    sessionStorage.getItem('CV_DEVICE_REST_ID') ||
-    localStorage.getItem('restaurantId') ||
-    '';
         let selectedPaymentMethod = "Cash";
         let tableLockedPaymentMethod = null;
         let restaurantBranding = { name: "OrderTrack", upi: "restaurant@okaxis" };
@@ -585,9 +567,13 @@ const RESTAURANT_ID =
         let cart = {};
         let activeMenuMode = 'dinein'; // 'dinein' or 'parcel'
 
-        // 1. STRICT TABLE & DYNAMIC SPLIT DETECTOR
-        const urlParams = new URLSearchParams(window.location.search);
-        let baseTableNumber = urlParams.get('table') || "1";
+        // 2. STRICT TABLE & DYNAMIC SPLIT DETECTOR
+        let baseTableNumber = String(
+            urlParams.get('table') ||
+            urlParams.get('tableNo') ||
+            urlParams.get('t') ||
+            "1"
+        ).trim();
 
         const savedBase = sessionStorage.getItem('SCANNED_BASE_TABLE');
         if (savedBase !== baseTableNumber) {
@@ -596,15 +582,24 @@ const RESTAURANT_ID =
         }
 
         let currentTableNumber = sessionStorage.getItem('MY_ACTIVE_SUB_TABLE') || baseTableNumber;
+        let CUSTOMER_TABLE_NO = currentTableNumber;
 
         function updateUITableDisplays(tbl) {
-            currentTableNumber = tbl;
-            document.getElementById('table-display').innerText = "T-" + tbl;
-            document.getElementById('welcomeTableNo').innerText = "Table " + tbl;
-            document.getElementById('desktopTableNo').innerText = tbl;
-            document.getElementById('modalTableNo').innerText = tbl;
-            document.getElementById('cartHeaderTable').innerText = tbl;
-            document.getElementById('trackerHeaderTable').innerText = tbl;
+            currentTableNumber = String(tbl);
+            CUSTOMER_TABLE_NO = currentTableNumber;
+            sessionStorage.setItem('OT_CUST_TABLE_NO', currentTableNumber);
+
+            const setSafeText = (id, text) => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = text;
+            };
+
+            setSafeText('table-display', "T-" + currentTableNumber);
+            setSafeText('welcomeTableNo', "Table " + currentTableNumber);
+            setSafeText('desktopTableNo', currentTableNumber);
+            setSafeText('modalTableNo', currentTableNumber);
+            setSafeText('cartHeaderTable', currentTableNumber);
+            setSafeText('trackerHeaderTable', currentTableNumber);
         }
         updateUITableDisplays(currentTableNumber);
 
@@ -1279,13 +1274,10 @@ if (typeof io === 'function') {
 
         // 8. ORDER SUBMISSION (API CONNECTED)
         function isCustomerParcelMode() {
-            const modeParam = String(_qParams.get('mode') || _qParams.get('type') || '').toLowerCase();
+            if (typeof activeMenuMode !== 'undefined' && String(activeMenuMode).toLowerCase() === 'parcel') return true;
+            const modeParam = String(urlParams.get('mode') || urlParams.get('type') || '').toLowerCase();
             if (/parcel|takeaway/.test(modeParam)) return true;
-            if (/^parcel/i.test(CUSTOMER_TABLE_NO)) return true;
-            if (typeof isParcelOrder !== 'undefined' && isParcelOrder) return true;
-            if (typeof currentOrderMode !== 'undefined' && /parcel/i.test(String(currentOrderMode))) return true;
-            const parcelRadio = document.querySelector('input[name*="orderType" i]:checked, input[name*="mode" i]:checked');
-            if (parcelRadio && /parcel|takeaway/i.test(parcelRadio.value)) return true;
+            if (/^parcel/i.test(String(currentTableNumber || CUSTOMER_TABLE_NO))) return true;
             return false;
         }
 
