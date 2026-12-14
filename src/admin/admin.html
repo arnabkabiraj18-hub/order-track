@@ -1610,166 +1610,315 @@ window.addEventListener('load', () => {
     }
 }
 
+        window._dashServiceCalls = window._dashServiceCalls || [];
+
         async function fetchDashboardOrders() {
+            const apiBase = (typeof getAdminApiBase === 'function' ? getAdminApiBase() : '') ||
+                (typeof API_BASE_URL !== 'undefined' && API_BASE_URL && !API_BASE_URL.includes('localhost')
+                    ? API_BASE_URL
+                    : "https://order-track-qibw.onrender.com");
+
+            const restId = (typeof getAdminRestId === 'function' ? getAdminRestId() : '') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                localStorage.getItem('restaurantId') ||
+                localStorage.getItem('CV_DEVICE_REST_ID') ||
+                (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
+
+            if (!restId) {
+                renderLiveFloorRadar();
+                return;
+            }
+
+            const headers = { 'x-restaurant-id': restId };
+            const token = localStorage.getItem('token');
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+
             try {
-                const res = await fetch(`${API_BASE_URL}/api/orders?status=active`, { headers: { 'x-restaurant-id': RESTAURANT_ID } });
-                if(res.ok) {
-                    const list = await res.json();
+                const [ordRes, callRes] = await Promise.all([
+                    fetch(`${apiBase}/api/orders?status=active`, { headers }),
+                    fetch(`${apiBase}/api/calls`, { headers }).catch(() => null)
+                ]);
+
+                if (ordRes && ordRes.ok) {
+                    const data = await ordRes.json();
+                    const list = Array.isArray(data) ? data : (data.orders || data.data || []);
                     rawOrders = {};
-                    list.forEach(o => { rawOrders[o.id] = o; });
+                    list.forEach(o => {
+                        if (o && o.id != null) rawOrders[o.id] = o;
+                    });
                 }
-            } catch(e) {}
+
+                if (callRes && callRes.ok) {
+                    const cData = await callRes.json();
+                    window._dashServiceCalls = Array.isArray(cData) ? cData : (cData.calls || []);
+                }
+            } catch (e) {
+                console.error('fetchDashboardOrders error:', e);
+            }
+
             renderLiveFloorRadar();
         }
-const ADMIN_OVERSTAY_MINS = 30;
-let adminRawCalls = {};
 
-function normalizeAdminTableKey(v) {
-    return String(v ?? '').replace(/^table\s*/i, '').trim().toUpperCase();
-}
+        function normalizeFloorTableKey(val) {
+            return String(val ?? '')
+                .trim()
+                .toLowerCase()
+                .replace(/^(table|t)[-\s]*/i, '')
+                .trim();
+        }
 
-function renderLiveFloorRadar() {
-    const grid = document.getElementById('adminLiveFloorGrid');
-    if (!grid) return;
-    grid.innerHTML = "";
-    const keys = Object.keys(rawTables || {});
+        function getConfiguredFloorTables() {
+            const found = [];
+            const seen = new Set();
 
-    let cookingTotal = 0, activeTotal = 0, dirtyTotal = 0, activeQrTotal = 0;
-    const finishedStatuses = ['completed', 'voided', 'cancelled', 'canceled', 'closed'];
-    const callsSource = (typeof rawCalls !== 'undefined' && rawCalls) ? rawCalls : adminRawCalls;
+            const pushTable = (rawVal, labelVal = null) => {
+                const str = String(rawVal ?? '').trim();
+                if (!str) return;
+                if (/^(counter|takeaway|parcel|delivery)$/i.test(str)) return;
+                const norm = normalizeFloorTableKey(str);
+                if (!norm || seen.has(norm)) return;
+                seen.add(norm);
+                found.push({
+                    raw: str,
+                    norm,
+                    label: labelVal || (/^\d+$/.test(str) ? `T-${str}` : str)
+                });
+            };
 
-    keys.forEach(t => {
-        const tableObj = rawTables[t] || {};
-        const isTableActive = tableObj.active !== false;
-        if (isTableActive) activeQrTotal++;
-
-        const tableNoVal = tableObj.table_no ?? t;
-        const tKey = normalizeAdminTableKey(tableNoVal);
-
-        // Billing 'Completed' na howa porjonto (Served shoho) sob order dhorbe
-        const tableOrders = Object.values(rawOrders || {}).filter(o => {
-            if (!o) return false;
-            const oKey = normalizeAdminTableKey(o.table_no ?? o.tableNo ?? o.table);
-            const st = String(o.status || '').trim().toLowerCase();
-            return oKey === tKey && !finishedStatuses.includes(st);
-        });
-
-        // Customer Bill Request koreche kina check
-        const activeTableCalls = Object.values(callsSource || {}).filter(c => {
-            if (!c) return false;
-            const cKey = normalizeAdminTableKey(c.table_no ?? c.tableNo ?? c.table);
-            const st = String(c.status || 'pending').trim().toLowerCase();
-            return cKey === tKey && !['resolved', 'completed', 'done'].includes(st);
-        });
-
-        const hasBillReq = activeTableCalls.some(c => {
-            const txt = `${c.reason || ''} ${c.type || ''} ${c.call_type || ''} ${c.message || ''}`.toLowerCase();
-            return txt.includes('bill') || txt.includes('pay') || txt.includes('check') || txt.includes('বিল');
-        });
-
-        const hasReady = tableOrders.some(o => String(o.status || '').trim().toLowerCase() === 'ready');
-        const hasOrdered = tableOrders.some(o => {
-            const st = String(o.status || '').trim().toLowerCase();
-            return ['pending', 'cooking', 'preparing', 'confirmed', 'new'].includes(st);
-        });
-        const hasServed = tableOrders.some(o => String(o.status || '').trim().toLowerCase() === 'served');
-
-        const isOccupied = tableOrders.length > 0 || hasBillReq;
-        const isDirty = (typeof dirtyTablesMap !== 'undefined' && dirtyTablesMap[t] === true);
-
-        if (isOccupied) activeTotal++;
-        if (isDirty) dirtyTotal++;
-        tableOrders.forEach(o => {
-            const st = String(o.status || '').trim().toLowerCase();
-            if (['pending', 'cooking', 'preparing'].includes(st)) {
-                cookingTotal += Number(o.qty || 1);
+            // ১. যদি ফ্রন্টএন্ডে rawTables বা zonesData লোড করা থাকে সেখান থেকে নেবে
+            if (typeof rawTables !== 'undefined' && rawTables) {
+                const arr = Array.isArray(rawTables) ? rawTables : Object.values(rawTables);
+                arr.forEach(t => {
+                    if (typeof t === 'object' && t !== null) {
+                        pushTable(t.table_no ?? t.tableNo ?? t.number ?? t.name ?? t.id, t.name || null);
+                    } else {
+                        pushTable(t);
+                    }
+                });
             }
-        });
 
-        // Occupied time & 30m+ overstay hisab
-        let elapsedMins = 0;
-        if (tableOrders.length > 0) {
-            let oldestTs = Infinity;
-            tableOrders.forEach(o => {
-                const rawTime = o.created_at || o.createdAt || o.timestamp;
-                const ts = rawTime ? new Date(rawTime).getTime() : NaN;
-                if (!isNaN(ts) && ts < oldestTs) oldestTs = ts;
+            if (found.length === 0 && typeof zonesData !== 'undefined' && Array.isArray(zonesData)) {
+                zonesData.forEach(z => {
+                    if (Array.isArray(z.tables)) {
+                        z.tables.forEach(t => pushTable(typeof t === 'object' ? (t.table_no ?? t.name ?? t.number) : t));
+                    } else if (z.start_table && z.end_table) {
+                        for (let n = Number(z.start_table); n <= Number(z.end_table); n++) pushTable(n);
+                    } else if (z.table_count || z.count) {
+                        const cnt = Number(z.table_count || z.count || 0);
+                        for (let n = 1; n <= cnt; n++) pushTable(n);
+                    }
+                });
+            }
+
+            // ২. কোনো টেবিল লিস্ট না পাওয়া গেলে সেটিংস বা ডিফল্ট ১ থেকে ১২ পর্যন্ত নেবে
+            if (found.length === 0) {
+                let maxT = Number(
+                    localStorage.getItem('OT_TOTAL_TABLES') ||
+                    localStorage.getItem('totalTables') ||
+                    (typeof totalTables !== 'undefined' ? totalTables : 0) ||
+                    12
+                );
+                if (!maxT || maxT < 1) maxT = 12;
+
+                Object.values(rawOrders || {}).forEach(o => {
+                    const num = parseInt(normalizeFloorTableKey(o?.table_no ?? o?.tableNo ?? o?.table), 10);
+                    if (!Number.isNaN(num) && num > maxT && num <= 100) maxT = num;
+                });
+
+                for (let i = 1; i <= maxT; i++) {
+                    pushTable(String(i), `T-${i}`);
+                }
+            } else {
+                // অ্যাকটিভ অর্ডারে এমন কোনো টেবিল থাকলে যেটা লিস্টে নেই, সেটাও দেখাবে
+                Object.values(rawOrders || {}).forEach(o => {
+                    const tVal = o?.table_no ?? o?.tableNo ?? o?.table;
+                    if (tVal != null) pushTable(String(tVal));
+                });
+            }
+
+            return found;
+        }
+
+        function renderLiveFloorRadar() {
+            const grid = document.getElementById('adminLiveFloorGrid');
+            if (!grid) return;
+
+            const tables = getConfiguredFloorTables();
+            const ordersArr = Object.values(rawOrders || {});
+            const callsArr = Array.isArray(window._dashServiceCalls) ? window._dashServiceCalls : [];
+
+            let activeSeatedCount = 0;
+            let cookingOrdersCount = 0;
+
+            // কুকিং পোরশন কাউন্ট
+            ordersArr.forEach(o => {
+                if (!o) return;
+                const pay = String(o.payment || 'unpaid').toLowerCase();
+                const st = String(o.status || 'pending').toLowerCase();
+                if (pay === 'paid' || ['cancelled', 'canceled', 'rejected', 'paid', 'billed', 'completed', 'settled'].includes(st)) return;
+                if (['pending', 'placed', 'new', 'ordered', 'preparing', 'cooking', 'accepted', 'active', 'in_progress', 'in progress', 'confirmed'].includes(st)) {
+                    cookingOrdersCount += (Number(o.qty) || 1);
+                }
             });
-            if (oldestTs !== Infinity) {
-                elapsedMins = Math.max(0, Math.floor((Date.now() - oldestTs) / 60000));
+
+            grid.innerHTML = tables.map(tbl => {
+                // এই টেবিলের অ্যাকটিভ (Unpaid) অর্ডারগুলো ফিল্টার
+                const tOrders = ordersArr.filter(o => {
+                    if (!o) return false;
+                    const oNorm = normalizeFloorTableKey(o.table_no ?? o.tableNo ?? o.table);
+                    if (oNorm !== tbl.norm) return false;
+
+                    const pay = String(o.payment || 'unpaid').toLowerCase();
+                    const st = String(o.status || '').toLowerCase();
+                    if (pay === 'paid') return false;
+                    if (['cancelled', 'canceled', 'rejected', 'paid', 'billed', 'completed', 'settled'].includes(st)) return false;
+                    return true;
+                });
+
+                // এই টেবিলের অ্যাকটিভ সার্ভিস কল (বিশেষ করে Bill Request) চেক
+                const tCalls = callsArr.filter(c => {
+                    if (!c) return false;
+                    const cNorm = normalizeFloorTableKey(c.table_no ?? c.tableNo ?? c.table);
+                    if (cNorm !== tbl.norm) return false;
+                    const cst = String(c.status || 'pending').toLowerCase();
+                    return !['resolved', 'completed', 'done'].includes(cst);
+                });
+
+                const hasBillReq =
+                    tOrders.some(o => ['bill requested', 'bill_requested', 'billing', 'request bill', 'bill'].includes(String(o.status || '').toLowerCase())) ||
+                    tCalls.some(c => /bill/i.test(String(c.reason || c.type || c.message || '')));
+
+                const hasFoodReady = tOrders.some(o =>
+                    ['ready', 'food ready', 'food_ready', 'prepared', 'ready to serve', 'pickup'].includes(String(o.status || '').toLowerCase())
+                );
+
+                const hasCooking = tOrders.some(o =>
+                    ['preparing', 'cooking', 'accepted', 'active', 'in_progress', 'in progress', 'confirmed', 'kitchen'].includes(String(o.status || '').toLowerCase())
+                );
+
+                const hasPendingOrder = tOrders.some(o =>
+                    ['pending', 'placed', 'new', 'ordered', 'unconfirmed'].includes(String(o.status || '').toLowerCase())
+                );
+
+                const hasServed = tOrders.some(o =>
+                    ['served', 'delivered', 'completed_kitchen'].includes(String(o.status || '').toLowerCase())
+                );
+
+                // টেবিলে বসার পর কত মিনিট হয়েছে হিসাব করা
+                let elapsedMins = 0;
+                if (tOrders.length > 0) {
+                    let earliestMs = Infinity;
+                    tOrders.forEach(o => {
+                        const dt = o.created_at || o.createdAt || o.order_time || o.timestamp;
+                        if (dt) {
+                            const ms = new Date(dt).getTime();
+                            if (!Number.isNaN(ms) && ms < earliestMs) earliestMs = ms;
+                        }
+                    });
+                    if (earliestMs !== Infinity) {
+                        elapsedMins = Math.max(0, Math.floor((Date.now() - earliestMs) / 60000));
+                    }
+                }
+
+                // ========================================================
+                // ৭টি কালার স্ট্যাটাস লজিক (Priority অনুযায়ী)
+                // 1. Bill Requested -> Red
+                // 2. Food Ready (Waiter Call) -> Blue
+                // 3. Kitchen Active -> Orange
+                // 4. Order Placed -> Yellow
+                // 5. Served + 30+ mins -> Half Green + Half Purple (অর্ধেক-অর্ধেক)
+                // 6. Served (< 30 mins) -> Green
+                // 7. Free -> White
+                // ========================================================
+                let boxStyle = 'background: #ffffff; border: 2px solid #cbd5e1; color: #0f172a;';
+                let badgeStyle = 'background: #f1f5f9; color: #475569;';
+                let statusLabel = 'FREE';
+                let subText = 'Available';
+                let extraClass = '';
+
+                if (hasBillReq) {
+                    // ৭. Bill Request -> Red
+                    boxStyle = 'background: #dc2626; border: 2px solid #991b1b; color: #ffffff;';
+                    badgeStyle = 'background: rgba(255,255,255,0.22); color: #ffffff;';
+                    statusLabel = 'BILL REQ';
+                    subText = elapsedMins > 0 ? `${elapsedMins}m • Bill Due` : 'Bill Requested';
+                    extraClass = 'animate-pulse';
+                } else if (hasFoodReady) {
+                    // ৪. Food Ready -> Blue
+                    boxStyle = 'background: #2563eb; border: 2px solid #1d4ed8; color: #ffffff;';
+                    badgeStyle = 'background: rgba(255,255,255,0.22); color: #ffffff;';
+                    statusLabel = 'FOOD READY';
+                    subText = 'Call Waiter';
+                } else if (hasCooking) {
+                    // ৩. Kitchen Active -> Orange
+                    boxStyle = 'background: #f97316; border: 2px solid #c2410c; color: #ffffff;';
+                    badgeStyle = 'background: rgba(255,255,255,0.22); color: #ffffff;';
+                    statusLabel = 'COOKING';
+                    subText = `${tOrders.length} item${tOrders.length > 1 ? 's' : ''}`;
+                } else if (hasPendingOrder) {
+                    // ২. Order Placed -> Yellow
+                    boxStyle = 'background: #facc15; border: 2px solid #ca8a04; color: #1e293b;';
+                    badgeStyle = 'background: rgba(15,23,42,0.12); color: #0f172a;';
+                    statusLabel = 'ORDERED';
+                    subText = `${tOrders.length} item${tOrders.length > 1 ? 's' : ''}`;
+                } else if (hasServed && elapsedMins >= 30) {
+                    // ৬. 30+ মিনিটের বেশি বসে থাকলে -> পুরো বক্স অর্ধেক Green + অর্ধেক Purple
+                    boxStyle = 'background: linear-gradient(135deg, #10b981 50%, #7c3aed 50%); border: 2px solid #5b21b6; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.35);';
+                    badgeStyle = 'background: rgba(0,0,0,0.28); color: #ffffff;';
+                    statusLabel = '30M+ SEATED';
+                    subText = `${elapsedMins}m • Overtime`;
+                } else if (hasServed) {
+                    // ৫. Waiter Served (< 30 min) -> Green
+                    boxStyle = 'background: #10b981; border: 2px solid #047857; color: #ffffff;';
+                    badgeStyle = 'background: rgba(255,255,255,0.22); color: #ffffff;';
+                    statusLabel = 'SERVED';
+                    subText = elapsedMins > 0 ? `${elapsedMins}m dining` : 'Served';
+                }
+
+                if (hasBillReq || hasFoodReady || hasCooking || hasPendingOrder || hasServed) {
+                    activeSeatedCount++;
+                }
+
+                const safeTableArg = String(tbl.raw).replace(/'/g, "\\'");
+
+                return `
+                    <button type="button"
+                            onclick="adminForceResetTable('${safeTableArg}')"
+                            style="${boxStyle}"
+                            class="rounded-2xl p-3.5 text-left shadow-sm hover:scale-[1.03] active:scale-95 transition-all flex flex-col justify-between min-h-[92px] cursor-pointer ${extraClass}">
+                        <div class="flex items-center justify-between gap-1 w-full">
+                            <span class="font-display font-extrabold text-base tracking-tight">${tbl.label}</span>
+                            <span style="${badgeStyle}" class="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider">
+                                ${statusLabel}
+                            </span>
+                        </div>
+                        <div class="mt-2 flex items-center justify-between w-full text-[11px] font-bold opacity-95">
+                            <span class="truncate">${subText}</span>
+                            <span class="material-symbols-outlined text-sm opacity-80">restart_alt</span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            // ওপরের Bento Card কাউন্টার আপডেট
+            const activeEl = document.getElementById('dashStatActiveTables');
+            if (activeEl) activeEl.innerText = String(activeSeatedCount);
+
+            const cookEl = document.getElementById('dashStatCookingOrders');
+            if (cookEl) cookEl.innerText = String(cookingOrdersCount);
+
+            const dirtyEl = document.getElementById('dashStatDirtyTables');
+            if (dirtyEl && typeof dirtyTablesMap !== 'undefined' && dirtyTablesMap) {
+                dirtyEl.innerText = String(Object.keys(dirtyTablesMap).length);
             }
         }
-        const isOverstay = isOccupied && elapsedMins >= ADMIN_OVERSTAY_MINS;
-        const timeLabel = elapsedMins >= 60
-            ? `${Math.floor(elapsedMins / 60)}h ${elapsedMins % 60}m`
-            : `${elapsedMins}m`;
 
-        // Waiter-er sathe 100% same priority & color
-        let border = "border-gray-200 bg-white";
-        let badge = "bg-gray-100 text-gray-500";
-        let text = "Free";
-        let pulseDot = "";
-
-        if (hasBillReq) {
-            border = "border-purple-600 bg-purple-50";
-            badge = "bg-purple-600 text-white";
-            text = "Bill Req";
-            pulseDot = "bg-purple-600";
-        } else if (hasReady) {
-            border = "border-emerald-600 bg-emerald-50";
-            badge = "bg-emerald-600 text-white";
-            text = "Food Ready";
-            pulseDot = "bg-emerald-600";
-        } else if (hasOrdered) {
-            border = "border-amber-500 bg-amber-50/70";
-            badge = "bg-amber-500 text-white";
-            text = "Ordered";
-            pulseDot = "bg-amber-500";
-        } else if (hasServed) {
-            border = "border-blue-500 bg-blue-50/70";
-            badge = "bg-blue-600 text-white";
-            text = "Running";
-        } else if (isDirty) {
-            border = "border-red-400 bg-red-50/70";
-            badge = "bg-red-100 text-red-700";
-            text = "Needs Clean";
+        // প্রতি ৩০ সেকেন্ড পরপর লাইভ টাইমার রি-রেন্ডার (যাতে ৩০ মিনিট হলেই অটো অর্ধেক গ্রিন + অর্ধেক পার্পল হয়ে যায়)
+        if (!window._liveFloorTimerInterval) {
+            window._liveFloorTimerInterval = setInterval(() => {
+                if (typeof renderLiveFloorRadar === 'function') renderLiveFloorRadar();
+            }, 30 * 1000);
         }
-
-        if (isOverstay) {
-            border += " ring-2 ring-red-500 ring-offset-1";
-            if (!pulseDot) pulseDot = "bg-red-600";
-        }
-
-        const timeTag = isOccupied && tableOrders.length > 0
-            ? `<span class="text-[9px] font-extrabold ${isOverstay ? 'text-red-600 animate-pulse' : 'text-gray-500'}">${isOverstay ? '⏰ ' : ''}${timeLabel}</span>`
-            : '';
-
-        const div = document.createElement('div');
-        div.className = `p-3 rounded-2xl border-2 ${border} flex flex-col justify-between h-32 text-center shadow-2xs relative transition-all`;
-        div.innerHTML = `
-            ${pulseDot ? `<span class="w-2.5 h-2.5 rounded-full ${pulseDot} absolute -top-1 -right-1 animate-ping"></span>` : ''}
-            <div class="flex justify-between items-center text-[10px] font-extrabold text-on-surface gap-1">
-                <span>T-${tableNoVal}</span>
-                <span class="text-[9px] px-1.5 py-0.5 rounded-full font-bold ${badge}">${text}</span>
-            </div>
-            <div class="flex flex-col items-center">
-                <span class="font-display font-bold text-xs text-on-surface">${tableOrders.length} Items</span>
-                ${timeTag}
-            </div>
-            <button type="button" onclick="adminForceResetTable('${t}')" title="Clear Table" class="w-full py-1 bg-white/80 hover:bg-red-50 hover:text-red-600 text-[9px] font-bold rounded-lg transition-all border border-gray-200">
-                Reset Table
-            </button>
-        `;
-        grid.appendChild(div);
-    });
-
-    const elActive = document.getElementById('dashStatActiveTables');
-    const elCook = document.getElementById('dashStatCookingOrders');
-    const elDirty = document.getElementById('dashStatDirtyTables');
-    if (elActive) elActive.innerText = activeTotal;
-    if (elCook) elCook.innerText = cookingTotal;
-    if (elDirty) elDirty.innerText = dirtyTotal;
-}
 function getAdminRestId() {
     return (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
         || localStorage.getItem('restaurantId')
