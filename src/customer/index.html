@@ -531,17 +531,20 @@
             ? "https://order-track-qibw.onrender.com"
             : window.location.origin;
 
-        // 1. QR URL থেকে Restaurant ID ধরা (Desktop + Mobile QR দুটোতেই কাজ করবে)
-        const urlParams = new URLSearchParams(window.location.search);
-        const _urlRestId = String(
-            urlParams.get('restId') ||
-            urlParams.get('restaurantId') ||
-            urlParams.get('rest') ||
-            urlParams.get('r') ||
-            urlParams.get('id') ||
-            ''
-        ).trim();
+        // QR URL (? বা # যেকোনো ফরম্যাট) থেকে Restaurant ID ও Table No ধরা
+        const _searchParams = new URLSearchParams(window.location.search);
+        const _hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
+        const _hashParams = new URLSearchParams(_hashQuery);
 
+        function getQrParam(keys) {
+            for (const k of keys) {
+                const v = _searchParams.get(k) || _hashParams.get(k);
+                if (v && String(v).trim()) return String(v).trim();
+            }
+            return '';
+        }
+
+        const _urlRestId = getQrParam(['restId', 'restaurantId', 'restaurant_id', 'rest', 'r', 'id']);
         if (_urlRestId) {
             sessionStorage.setItem('CV_DEVICE_REST_ID', _urlRestId);
             sessionStorage.setItem('OT_CUST_REST_ID', _urlRestId);
@@ -565,16 +568,9 @@
         let selectedSpiceOption = "Medium";
         let rawMenuItems = {};
         let cart = {};
-        let activeMenuMode = 'dinein'; // 'dinein' or 'parcel'
+        let activeMenuMode = 'dinein';
 
-        // 2. STRICT TABLE & DYNAMIC SPLIT DETECTOR
-        let baseTableNumber = String(
-            urlParams.get('table') ||
-            urlParams.get('tableNo') ||
-            urlParams.get('t') ||
-            "1"
-        ).trim();
-
+        let baseTableNumber = getQrParam(['table', 'tableNo', 'table_no', 't']) || "1";
         const savedBase = sessionStorage.getItem('SCANNED_BASE_TABLE');
         if (savedBase !== baseTableNumber) {
             sessionStorage.removeItem('MY_ACTIVE_SUB_TABLE');
@@ -589,17 +585,13 @@
             CUSTOMER_TABLE_NO = currentTableNumber;
             sessionStorage.setItem('OT_CUST_TABLE_NO', currentTableNumber);
 
-            const setSafeText = (id, text) => {
+            ['table-display', 'welcomeTableNo', 'desktopTableNo', 'modalTableNo', 'cartHeaderTable', 'trackerHeaderTable'].forEach(id => {
                 const el = document.getElementById(id);
-                if (el) el.innerText = text;
-            };
-
-            setSafeText('table-display', "T-" + currentTableNumber);
-            setSafeText('welcomeTableNo', "Table " + currentTableNumber);
-            setSafeText('desktopTableNo', currentTableNumber);
-            setSafeText('modalTableNo', currentTableNumber);
-            setSafeText('cartHeaderTable', currentTableNumber);
-            setSafeText('trackerHeaderTable', currentTableNumber);
+                if (!el) return;
+                if (id === 'table-display') el.innerText = "T-" + currentTableNumber;
+                else if (id === 'welcomeTableNo') el.innerText = "Table " + currentTableNumber;
+                else el.innerText = currentTableNumber;
+            });
         }
         updateUITableDisplays(currentTableNumber);
 
@@ -726,59 +718,62 @@ if (typeof io === 'function') {
         }
 
         // 3. LIVE MENU RENDERER (FROM PostgreSQL)
+        // Menu + Combo দুটোই একসাথে এনে অরিজিনাল মেনু কার্ড ডিজাইনে দেখানো
         async function fetchMenuItems() {
-            const restId = CUSTOMER_REST_ID;
-            if (!restId) {
-                console.warn("Restaurant ID পাওয়া যায়নি!");
+            if (!RESTAURANT_ID) {
+                console.warn("QR URL-e Restaurant ID pawa jayni!");
                 return;
             }
 
             const headers = {
                 'Content-Type': 'application/json',
-                'x-restaurant-id': restId
+                'x-restaurant-id': RESTAURANT_ID
             };
 
             try {
                 const [menuRes, comboRes] = await Promise.all([
-                    fetch(`${API_BASE_URL}/api/menu?restaurantId=${encodeURIComponent(restId)}`, { headers }),
-                    fetch(`${API_BASE_URL}/api/public/combos?restaurantId=${encodeURIComponent(restId)}&activeOnly=true`, { headers }).catch(() => null)
+                    fetch(`${API_BASE_URL}/api/menu?restaurantId=${encodeURIComponent(RESTAURANT_ID)}`, { headers }),
+                    fetch(`${API_BASE_URL}/api/public/combos?restaurantId=${encodeURIComponent(RESTAURANT_ID)}&activeOnly=true`, { headers }).catch(() => null)
                 ]);
+
+                rawMenuItems = {};
 
                 if (menuRes && menuRes.ok) {
                     const data = await menuRes.json();
                     const items = Array.isArray(data) ? data : (data.menu || data.items || data.data || []);
-
-                    if (typeof rawMenuItems !== 'undefined') {
-                        rawMenuItems = {};
-                        items.forEach(item => {
-                            if (item && item.id !== undefined) {
-                                rawMenuItems[item.id] = item;
-                            }
-                        });
-                    }
-                    if (typeof renderMenuUI === 'function') {
-                        renderMenuUI(rawMenuItems);
-                    }
+                    items.forEach(item => {
+                        if (item && item.id !== undefined) {
+                            rawMenuItems[item.id] = item;
+                        }
+                    });
                 }
 
+                // Active Combo-গুলো আলাদা বক্স না বানিয়ে অরিজিনাল মেনু কার্ড ডিজাইনেই 'Combo' ক্যাটাগরিতে যোগ করা
                 if (comboRes && comboRes.ok) {
                     const cData = await comboRes.json().catch(() => ({}));
                     const combos = Array.isArray(cData) ? cData : (cData.combos || []);
-                    if (typeof rawCombos !== 'undefined') {
-                        rawCombos = {};
-                        combos.forEach(c => { if (c && c.id != null) rawCombos[c.id] = c; });
-                    }
-                    if (typeof renderCustomerCombos === 'function') {
-                        renderCustomerCombos(combos);
-                    } else {
-                        renderComboOffersSection(combos);
-                    }
+                    combos.forEach(c => {
+                        if (!c || c.active === false || c.available === false) return;
+                        const cid = `combo_${c.id}`;
+                        const dishes = Array.isArray(c.included_dishes) ? c.included_dishes.join(' + ') : (c.description || '');
+                        rawMenuItems[cid] = {
+                            id: cid,
+                            name: c.title || c.name || 'Combo Pack',
+                            price: Number(c.offer_price ?? c.price ?? 0),
+                            category: 'Combo',
+                            description: dishes,
+                            image_url: c.image_url || c.image || '',
+                            available: true,
+                            is_veg: c.is_veg !== false
+                        };
+                    });
                 }
-            } catch (err) {
-                console.error("Menu/Combo fetch error:", err);
-                if (typeof rawMenuItems !== 'undefined' && Object.keys(rawMenuItems).length > 0 && typeof renderMenuUI === 'function') {
+
+                if (typeof renderMenuUI === 'function') {
                     renderMenuUI(rawMenuItems);
                 }
+            } catch (err) {
+                console.error("Menu fetch error:", err);
             }
         }
 
