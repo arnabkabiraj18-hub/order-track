@@ -265,13 +265,13 @@
                             <p class="text-xs text-on-surface-variant font-medium">ক্লিক করে যেকোনো টেবিল রিমোটলি ক্লিয়ার বা রিসেট করতে পারবেন</p>
                         </div>
                         <div class="flex items-center gap-3 text-[11px] font-bold text-on-surface-variant flex-wrap">
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-white border border-gray-400"></span> Free</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span> Ordered</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span> Cooking</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> Food Ready</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Served</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background: linear-gradient(135deg, #10b981 50%, #7c3aed 50%);"></span> 30m+ Seated</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse"></span> Bill Req</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-white border border-slate-300"></span> Free</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-yellow-100 border border-yellow-400"></span> Ordered</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-orange-100 border border-orange-400"></span> Cooking</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-100 border border-blue-400"></span> Food Ready</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-100 border border-emerald-400"></span> Served</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full border border-purple-400" style="background: linear-gradient(135deg, #dcfce7 50%, #f3e8ff 50%);"></span> 30m+ Seated</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-red-100 border border-red-400 animate-pulse"></span> Bill Req</span>
                         </div>
                     </div>
 
@@ -1750,7 +1750,6 @@ window.addEventListener('load', () => {
             let activeSeatedCount = 0;
             let cookingOrdersCount = 0;
 
-            // কুকিং পোরশন কাউন্ট
             ordersArr.forEach(o => {
                 if (!o) return;
                 const pay = String(o.payment || 'unpaid').toLowerCase();
@@ -1762,7 +1761,6 @@ window.addEventListener('load', () => {
             });
 
             grid.innerHTML = tables.map(tbl => {
-                // এই টেবিলের অ্যাকটিভ (Unpaid) অর্ডারগুলো ফিল্টার
                 const tOrders = ordersArr.filter(o => {
                     if (!o) return false;
                     const oNorm = normalizeFloorTableKey(o.table_no ?? o.tableNo ?? o.table);
@@ -1775,7 +1773,6 @@ window.addEventListener('load', () => {
                     return true;
                 });
 
-                // এই টেবিলের অ্যাকটিভ সার্ভিস কল (বিশেষ করে Bill Request) চেক
                 const tCalls = callsArr.filter(c => {
                     if (!c) return false;
                     const cNorm = normalizeFloorTableKey(c.table_no ?? c.tableNo ?? c.table);
@@ -1804,7 +1801,6 @@ window.addEventListener('load', () => {
                     ['served', 'delivered', 'completed_kitchen'].includes(String(o.status || '').toLowerCase())
                 );
 
-                // টেবিলে বসার পর কত মিনিট হয়েছে হিসাব করা
                 let elapsedMins = 0;
                 if (tOrders.length > 0) {
                     let earliestMs = Infinity;
@@ -1820,58 +1816,49 @@ window.addEventListener('load', () => {
                     }
                 }
 
-                // ========================================================
-                // ৭টি কালার স্ট্যাটাস লজিক (Priority অনুযায়ী)
-                // 1. Bill Requested -> Red
-                // 2. Food Ready (Waiter Call) -> Blue
-                // 3. Kitchen Active -> Orange
-                // 4. Order Placed -> Yellow
-                // 5. Served + 30+ mins -> Half Green + Half Purple (অর্ধেক-অর্ধেক)
-                // 6. Served (< 30 mins) -> Green
-                // 7. Free -> White
-                // ========================================================
-                let boxStyle = 'background: #ffffff; border: 2px solid #cbd5e1; color: #0f172a;';
-                let badgeStyle = 'background: #f1f5f9; color: #475569;';
-                let statusLabel = 'FREE';
+                // Ager moto halka, soft pastel color palette (garo noy)
+                let boxStyle = 'background: #ffffff; border: 1.5px solid #e2e8f0; color: #334155;';
+                let pillStyle = 'background: #f1f5f9; color: #64748b;';
+                let statusLabel = 'Free';
                 let subText = 'Available';
                 let extraClass = '';
 
                 if (hasBillReq) {
-                    // ৭. Bill Request -> Red
-                    boxStyle = 'background: #dc2626; border: 2px solid #991b1b; color: #ffffff;';
-                    badgeStyle = 'background: rgba(255,255,255,0.22); color: #ffffff;';
-                    statusLabel = 'BILL REQ';
+                    // 7. Bill Request -> Soft Red
+                    boxStyle = 'background: #fef2f2; border: 1.5px solid #fca5a5; color: #991b1b;';
+                    pillStyle = 'background: #fee2e2; color: #991b1b;';
+                    statusLabel = 'Bill Req';
                     subText = elapsedMins > 0 ? `${elapsedMins}m • Bill Due` : 'Bill Requested';
                     extraClass = 'animate-pulse';
                 } else if (hasFoodReady) {
-                    // ৪. Food Ready -> Blue
-                    boxStyle = 'background: #2563eb; border: 2px solid #1d4ed8; color: #ffffff;';
-                    badgeStyle = 'background: rgba(255,255,255,0.22); color: #ffffff;';
-                    statusLabel = 'FOOD READY';
+                    // 4. Food Ready -> Soft Blue
+                    boxStyle = 'background: #eff6ff; border: 1.5px solid #93c5fd; color: #1e40af;';
+                    pillStyle = 'background: #dbeafe; color: #1e3a8a;';
+                    statusLabel = 'Food Ready';
                     subText = 'Call Waiter';
                 } else if (hasCooking) {
-                    // ৩. Kitchen Active -> Orange
-                    boxStyle = 'background: #f97316; border: 2px solid #c2410c; color: #ffffff;';
-                    badgeStyle = 'background: rgba(255,255,255,0.22); color: #ffffff;';
-                    statusLabel = 'COOKING';
+                    // 3. Kitchen Active -> Soft Orange
+                    boxStyle = 'background: #fff7ed; border: 1.5px solid #fdba74; color: #9a3412;';
+                    pillStyle = 'background: #ffedd5; color: #9a3412;';
+                    statusLabel = 'Cooking';
                     subText = `${tOrders.length} item${tOrders.length > 1 ? 's' : ''}`;
                 } else if (hasPendingOrder) {
-                    // ২. Order Placed -> Yellow
-                    boxStyle = 'background: #facc15; border: 2px solid #ca8a04; color: #1e293b;';
-                    badgeStyle = 'background: rgba(15,23,42,0.12); color: #0f172a;';
-                    statusLabel = 'ORDERED';
+                    // 2. Order Placed -> Soft Yellow
+                    boxStyle = 'background: #fefce8; border: 1.5px solid #fde047; color: #854d0e;';
+                    pillStyle = 'background: #fef08a; color: #713f12;';
+                    statusLabel = 'Ordered';
                     subText = `${tOrders.length} item${tOrders.length > 1 ? 's' : ''}`;
                 } else if (hasServed && elapsedMins >= 30) {
-                    // ৬. 30+ মিনিটের বেশি বসে থাকলে -> পুরো বক্স অর্ধেক Green + অর্ধেক Purple
-                    boxStyle = 'background: linear-gradient(135deg, #10b981 50%, #7c3aed 50%); border: 2px solid #5b21b6; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.35);';
-                    badgeStyle = 'background: rgba(0,0,0,0.28); color: #ffffff;';
-                    statusLabel = '30M+ SEATED';
+                    // 6. 30+ minit bose thakle -> Soft Green + Soft Purple (Ordek-Ordek)
+                    boxStyle = 'background: linear-gradient(135deg, #dcfce7 50%, #f3e8ff 50%); border: 1.5px solid #c084fc; color: #3b0764;';
+                    pillStyle = 'background: rgba(255,255,255,0.85); color: #581c87; border: 1px solid #d8b4fe;';
+                    statusLabel = '30m+ Seated';
                     subText = `${elapsedMins}m • Overtime`;
                 } else if (hasServed) {
-                    // ৫. Waiter Served (< 30 min) -> Green
-                    boxStyle = 'background: #10b981; border: 2px solid #047857; color: #ffffff;';
-                    badgeStyle = 'background: rgba(255,255,255,0.22); color: #ffffff;';
-                    statusLabel = 'SERVED';
+                    // 5. Waiter Served (< 30 min) -> Soft Green
+                    boxStyle = 'background: #ecfdf5; border: 1.5px solid #6ee7b7; color: #065f46;';
+                    pillStyle = 'background: #d1fae5; color: #065f46;';
+                    statusLabel = 'Served';
                     subText = elapsedMins > 0 ? `${elapsedMins}m dining` : 'Served';
                 }
 
@@ -1882,25 +1869,19 @@ window.addEventListener('load', () => {
                 const safeTableArg = String(tbl.raw).replace(/'/g, "\\'");
 
                 return `
-                    <button type="button"
-                            onclick="adminForceResetTable('${safeTableArg}')"
-                            style="${boxStyle}"
-                            class="rounded-2xl p-3.5 text-left shadow-sm hover:scale-[1.03] active:scale-95 transition-all flex flex-col justify-between min-h-[92px] cursor-pointer ${extraClass}">
-                        <div class="flex items-center justify-between gap-1 w-full">
-                            <span class="font-display font-extrabold text-base tracking-tight">${tbl.label}</span>
-                            <span style="${badgeStyle}" class="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider">
-                                ${statusLabel}
-                            </span>
-                        </div>
-                        <div class="mt-2 flex items-center justify-between w-full text-[11px] font-bold opacity-95">
-                            <span class="truncate">${subText}</span>
-                            <span class="material-symbols-outlined text-sm opacity-80">restart_alt</span>
-                        </div>
-                    </button>
+                    <div onclick="adminForceResetTable('${safeTableArg}')"
+                         style="${boxStyle}"
+                         title="Click to reset Table ${tbl.raw}"
+                         class="rounded-2xl p-3 text-center shadow-xs hover:shadow-md hover:scale-[1.02] active:scale-95 transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 min-h-[84px] ${extraClass}">
+                        <span class="font-display font-extrabold text-sm tracking-tight leading-none">${tbl.label}</span>
+                        <span style="${pillStyle}" class="px-2 py-0.5 rounded-full text-[10px] font-bold leading-none">
+                            ${statusLabel}
+                        </span>
+                        <span class="text-[10px] font-medium opacity-80 leading-none">${subText}</span>
+                    </div>
                 `;
             }).join('');
 
-            // ওপরের Bento Card কাউন্টার আপডেট
             const activeEl = document.getElementById('dashStatActiveTables');
             if (activeEl) activeEl.innerText = String(activeSeatedCount);
 
@@ -1911,13 +1892,6 @@ window.addEventListener('load', () => {
             if (dirtyEl && typeof dirtyTablesMap !== 'undefined' && dirtyTablesMap) {
                 dirtyEl.innerText = String(Object.keys(dirtyTablesMap).length);
             }
-        }
-
-        // প্রতি ৩০ সেকেন্ড পরপর লাইভ টাইমার রি-রেন্ডার (যাতে ৩০ মিনিট হলেই অটো অর্ধেক গ্রিন + অর্ধেক পার্পল হয়ে যায়)
-        if (!window._liveFloorTimerInterval) {
-            window._liveFloorTimerInterval = setInterval(() => {
-                if (typeof renderLiveFloorRadar === 'function') renderLiveFloorRadar();
-            }, 30 * 1000);
         }
 function getAdminRestId() {
     return (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
