@@ -531,27 +531,31 @@
             ? "https://order-track-qibw.onrender.com"
             : window.location.origin;
 
-        // QR URL (? বা # যেকোনো ফরম্যাট) থেকে Restaurant ID ও Table No ধরা
         const _searchParams = new URLSearchParams(window.location.search);
+        const urlParams = _searchParams;
         const _hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
         const _hashParams = new URLSearchParams(_hashQuery);
 
+        // Case-insensitive QR parameter finder (restId, restID, rid, r, restaurantId sob dhorbe)
         function getQrParam(keys) {
-            for (const k of keys) {
-                const v = _searchParams.get(k) || _hashParams.get(k);
-                if (v && String(v).trim()) return String(v).trim();
+            const lowerKeys = keys.map(k => k.toLowerCase());
+            for (const [k, v] of _searchParams.entries()) {
+                if (lowerKeys.includes(k.toLowerCase()) && v && String(v).trim()) return String(v).trim();
+            }
+            for (const [k, v] of _hashParams.entries()) {
+                if (lowerKeys.includes(k.toLowerCase()) && v && String(v).trim()) return String(v).trim();
             }
             return '';
         }
 
-        const _urlRestId = getQrParam(['restId', 'restaurantId', 'restaurant_id', 'rest', 'r', 'id']);
+        const _urlRestId = getQrParam(['restId', 'restaurantId', 'restaurant_id', 'rid', 'rest', 'r', 'restaurant', 'id']);
         if (_urlRestId) {
             sessionStorage.setItem('CV_DEVICE_REST_ID', _urlRestId);
             sessionStorage.setItem('OT_CUST_REST_ID', _urlRestId);
             localStorage.setItem('restaurantId', _urlRestId);
         }
 
-        const RESTAURANT_ID = String(
+        let RESTAURANT_ID = String(
             _urlRestId ||
             sessionStorage.getItem('OT_CUST_REST_ID') ||
             sessionStorage.getItem('CV_DEVICE_REST_ID') ||
@@ -560,7 +564,7 @@
             ''
         ).trim();
 
-        const CUSTOMER_REST_ID = RESTAURANT_ID;
+        let CUSTOMER_REST_ID = RESTAURANT_ID;
 
         let selectedPaymentMethod = "Cash";
         let tableLockedPaymentMethod = null;
