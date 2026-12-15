@@ -1633,24 +1633,51 @@ const getBrandingHandler = async (req, res) => {
     }
 };
 
-app.get('/api/branding', verifySubscription, getBrandingHandler);
-app.get('/api/branding/:restaurantId', verifySubscription, getBrandingHandler);
+// 1. Branding GET route (Customer QR + Admin du-joner jonnoi open, POST-e security thakbe)
+app.get(['/api/branding', '/api/public/branding'], getBrandingHandler);
+app.get(['/api/branding/:restaurantId', '/api/public/branding/:restaurantId'], getBrandingHandler);
 
 app.post('/api/branding', verifySubscription, async (req, res) => {
     res.json({ success: true, message: "Branding updated successfully." });
 });
 
+// 2. Menu GET route (Customer phone QR scan korle token charai menu load hobe)
 const getMenuHandler = async (req, res) => {
     try {
-        const result = await pool.query("SELECT * FROM menu_items WHERE restaurant_id = $1 ORDER BY id DESC", [req.restaurantId]);
-        res.json({ success: true, menu: result.rows, items: result.rows, data: result.rows });
+        let restId = String(
+            req.params.restaurantId ||
+            req.query.restaurantId ||
+            req.query.restId ||
+            req.query.r ||
+            req.headers['x-restaurant-id'] ||
+            ''
+        ).trim();
+
+        if (!restId) {
+            const allRests = await pool.query(`SELECT * FROM restaurants`);
+            if (allRests.rows.length > 0) {
+                const lastRest = allRests.rows[allRests.rows.length - 1];
+                restId = String(lastRest.restaurant_id || lastRest.id || '').trim();
+            }
+        }
+
+        if (!restId) {
+            return res.status(400).json({ error: "Restaurant ID pawa jayni!" });
+        }
+
+        const result = await pool.query(
+            "SELECT * FROM menu_items WHERE restaurant_id = $1 ORDER BY id ASC",
+            [restId]
+        );
+        res.json({ success: true, restaurantId: restId, menu: result.rows, items: result.rows, data: result.rows });
     } catch (err) {
+        console.error("Fetch menu error:", err.message);
         res.status(500).json({ error: "Failed to fetch menu." });
     }
 };
 
-app.get('/api/menu', verifySubscription, getMenuHandler);
-app.get('/api/menu/:restaurantId', verifySubscription, getMenuHandler);
+app.get(['/api/menu', '/api/public/menu'], getMenuHandler);
+app.get(['/api/menu/:restaurantId', '/api/public/menu/:restaurantId'], getMenuHandler);
 
 app.post('/api/menu', verifySubscription, async (req, res) => {
     try {
@@ -2762,6 +2789,32 @@ app.post('/api/billing/checkout', verifySubscription, async (req, res) => {
                 console.warn('Invoice item auto-fetch skipped:', itemErr.message);
                 invoiceItems = [];
             }
+        }
+
+        await pool.query(`
+            ALTER TABLE sales_invoices
+            ADD COLUMN IF NOT EXISTS customer_name VARCHAR(150) DEFAULT 'Guest',
+            ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(50) DEFAULT 'N/A';
+        `).catch(() => {});
+
+        let billCustomerName = String(req.body.customerName || req.body.customer_name || '').trim();
+        let billCustomerPhone = String(req.body.customerPhone || req.body.customer_phone || '').trim();
+
+        if (!billCustomerName || billCustomerName === 'Guest') {
+            try {
+                const cRes = await pool.query(
+                    `SELECT customer_name, customer_phone FROM orders
+                     WHERE restaurant_id = $1
+                       AND LOWER(BTRIM(COALESCE(table_no::text, ''))) = LOWER(BTRIM($2::text))
+                       AND COALESCE(NULLIF(BTRIM(customer_name), ''), 'Guest') <> 'Guest'
+                     ORDER BY created_at DESC LIMIT 1`,
+                    [targetRestId, targetTableNo]
+                );
+                if (cRes.rows.length > 0) {
+                    billCustomerName = cRes.rows[0].customer_name;
+                    if (!billCustomerPhone) billCustomerPhone = cRes.rows[0].customer_phone || 'N/A';
+                }
+            } catch {}
         }
 
         await pool.query(
