@@ -62,26 +62,41 @@
 <body class="bg-surface text-on-surface font-body min-h-screen antialiased selection:bg-primary/20">
 
     <!-- 1. WELCOME TABLE SCREEN -->
-    <div id="welcomeScreen" class="fixed inset-0 z-50 bg-surface flex flex-col justify-end p-4 md:items-center md:justify-center">
-        <div id="welcomeBgImage" class="absolute inset-0 z-0 bg-cover bg-center opacity-30 blur-sm transition-all duration-700" style="background-image: url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1200');"></div>
-        <div class="absolute inset-0 bg-gradient-to-t from-surface via-surface/85 to-surface/40 z-0"></div>
+    <!-- Welcome Overlay (Mobile + Desktop Center Aligned) -->
+    <div id="welcomeOverlay" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-surface-container-lowest rounded-3xl p-6 shadow-2xl border border-outline-variant/40 text-center space-y-4">
+            
+            <!-- Top Language Switcher (Ekta language select korar jonno) -->
+            <div class="flex justify-end">
+                <select id="welcomeLangSelect" onchange="switchAppLanguage(this.value)" class="text-[11px] font-bold bg-surface-container-low border border-outline-variant/60 rounded-full px-3 py-1 text-on-surface outline-none cursor-pointer">
+                    <option value="en">English</option>
+                    <option value="bn">বাংলা</option>
+                    <option value="hi">हिन्दी</option>
+                </select>
+            </div>
 
-        <div class="relative z-10 bg-surface/95 backdrop-blur-md rounded-3xl p-6 shadow-2xl border border-white/40 w-full max-w-md mx-auto text-center space-y-6">
-            <div class="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-white border border-outline-variant/30 shadow-lg mx-auto overflow-hidden p-1">
-                <img id="welcomeLogoImg" src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=200" class="w-full h-full object-cover rounded-xl" alt="Logo">
-            </div>
-           
-            <div>
-                <h2 class="font-display font-extrabold text-2xl text-on-surface mb-1">স্বাগতম! (Welcome)</h2>
-                <p class="text-xs text-on-surface-variant">আপনি <strong id="welcomeTableNo" class="text-primary font-bold">Table 1</strong> এ বসেছেন। ডিজিটাল মেনু দেখে সহজে নিজের টেবিলে অর্ডার দিন।</p>
+            <!-- Restaurant Logo (Restaurant jeta debe seta dekhabe, na dile simple monogram) -->
+            <div id="welcomeLogoBox" class="w-20 h-20 mx-auto rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-display font-extrabold text-2xl overflow-hidden shadow-sm">
+                R
             </div>
 
-            <div class="space-y-3">
-                <button onclick="enterMenu()" class="w-full py-3.5 bg-primary hover:bg-primary-container text-on-primary font-display font-bold text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 active:scale-98 transition-all">
-                    <span>Start Ordering (মেনু দেখুন)</span>
-                    <span class="material-symbols-outlined text-base">arrow_forward</span>
-                </button>
+            <!-- Single-Language Welcome Text -->
+            <div class="space-y-1.5">
+                <h2 id="welcomeTitleText" class="font-display font-extrabold text-xl text-on-surface tracking-tight">
+                    Welcome!
+                </h2>
+                <p id="welcomeSubtitleText" class="text-xs text-on-surface-variant leading-relaxed px-2">
+                    You are seated at Table 1. Browse our digital menu and order directly to your table.
+                </p>
             </div>
+
+            <!-- Action Button -->
+            <button type="button"
+                    id="welcomeStartBtn"
+                    onclick="if(typeof closeWelcomeModal==='function')closeWelcomeModal(); if(typeof startOrdering==='function')startOrdering(); document.getElementById('welcomeOverlay').classList.add('hidden');"
+                    class="w-full py-3.5 bg-primary hover:bg-primary-container text-on-primary font-display font-bold text-sm rounded-2xl shadow-md active:scale-95 transition-all cursor-pointer">
+                Start Ordering →
+            </button>
         </div>
     </div>
 
@@ -110,6 +125,15 @@
             <div>
                 <h1 id="restaurantName" class="font-display font-bold text-lg text-primary tracking-tight leading-none">Restaurant</h1>
                 <span id="orderModeIndicator" class="hidden"></span>
+            </div>
+            <div class="min-w-0">
+                <h1 id="restaurantName" class="font-display font-bold text-base text-primary tracking-tight leading-tight truncate">
+                Restaurant
+                </h1>
+                <span id="orderModeIndicator" class="hidden font-display font-bold text-[10px] tracking-wide uppercase text-amber-800 bg-amber-100 border border-amber-300/80 px-1.5 py-0.5 rounded-md items-center gap-1 leading-none mt-0.5">
+                <span class="material-symbols-outlined text-[11px] leading-none">shopping_bag</span>
+                <span>Parcel Order</span>
+                </span>
             </div>
         </div>
         <div class="flex items-center gap-2">
@@ -690,10 +714,11 @@ if (typeof io === 'function') {
             const modeIndicator = document.getElementById('orderModeIndicator');
             if (modeIndicator) {
                 if (activeMenuMode === 'parcel') {
-                    modeIndicator.innerText = "📦 Parcel Order";
-                    modeIndicator.classList.remove('hidden');
+                    modeIndicator.className = "font-display font-bold text-[10px] tracking-wide uppercase text-amber-800 bg-amber-100 border border-amber-300/80 px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 leading-none mt-0.5";
+                    modeIndicator.innerHTML = `<span class="material-symbols-outlined text-[11px] leading-none">shopping_bag</span><span>Parcel Order</span>`;
                 } else {
                     modeIndicator.classList.add('hidden');
+                    modeIndicator.classList.remove('inline-flex');
                 }
             }
         }
@@ -838,6 +863,17 @@ if (typeof io === 'function') {
                         }
                     }
                 }
+                const welcomeLogoBox = document.getElementById('welcomeLogoBox');
+                    if (welcomeLogoBox) {
+                        if (rData.logo && String(rData.logo).trim()) {
+                            welcomeLogoBox.innerHTML = `<img src="${rData.logo}" alt="${rData.name}" class="w-full h-full object-cover">`;
+                        } else {
+                            const words = String(rData.name).trim().split(/\s+/).filter(Boolean);
+                            welcomeLogoBox.innerText = words.length >= 2
+                                ? (words[0][0] + words[1][0]).toUpperCase()
+                                : String(rData.name).slice(0, 2).toUpperCase();
+                        }
+                    }
             } catch (e) {
                 console.warn('Restaurant info error:', e);
             }
@@ -1080,6 +1116,85 @@ if (typeof io === 'function') {
         let activeModalItem = null;
         let activeModalQty = 1;
 
+        function updateModalButtonPrice() {
+            if (!activeModalItem) return;
+            const basePrice = Number(activeModalItem.price || 0);
+            const butterEl = document.getElementById('addonExtraButter');
+            const extraAmt = (butterEl && butterEl.checked) ? (Number(butterEl.value) || 30) : 0;
+            const qty = Number(activeModalQty || 1) || 1;
+            const total = Math.round((basePrice + extraAmt) * qty * 100) / 100;
+            const cleanTotal = total.toFixed(2).replace(/\.00$/, '');
+
+            const priceSpan = document.getElementById('modalAddBtnPrice') || document.getElementById('modalTotalPrice');
+            if (priceSpan) {
+                priceSpan.innerText = '₹' + cleanTotal;
+                return;
+            }
+
+            const modalEl = document.getElementById('itemDetailModal');
+            if (modalEl) {
+                modalEl.querySelectorAll('button[onclick]').forEach(btn => {
+                    const oc = btn.getAttribute('onclick') || '';
+                    if (!/close|qty|spice/i.test(oc)) {
+                        btn.innerHTML = `Add to Cart • ₹${cleanTotal}`;
+                    }
+                });
+            }
+        }
+
+        function submitCustomizedModalItem() {
+            if (!activeModalItem) return;
+
+            const butterEl = document.getElementById('addonExtraButter');
+            const hasExtraButter = Boolean(butterEl && butterEl.checked);
+            const extraAmt = hasExtraButter ? (Number(butterEl.value) || 30) : 0;
+
+            const basePrice = Number(activeModalItem.price || 0);
+            const finalUnitPrice = Math.round((basePrice + extraAmt) * 100) / 100;
+            const qty = Number(activeModalQty || 1) || 1;
+
+            const specialNote = (document.getElementById('modalSpecialNotes')?.value || '').trim();
+            const spice = (typeof selectedSpiceOption !== 'undefined' && selectedSpiceOption) ? selectedSpiceOption : 'Medium';
+
+            const itemName = hasExtraButter
+                ? `${activeModalItem.name} (+Extra Butter)`
+                : activeModalItem.name;
+
+            const combinedNote = [
+                spice !== 'Medium' ? `Spice: ${spice}` : '',
+                hasExtraButter ? 'Extra Butter / Cheese' : '',
+                specialNote
+            ].filter(Boolean).join(' | ');
+
+            const cartKey = `${activeModalItem.id}_${hasExtraButter ? 'butter' : 'plain'}_${spice.toLowerCase()}`;
+
+            if (!cart[cartKey]) {
+                cart[cartKey] = {
+                    id: activeModalItem.id,
+                    cartKey: cartKey,
+                    name: itemName,
+                    price: finalUnitPrice,
+                    qty: qty,
+                    category: activeModalItem.category || '',
+                    station: activeModalItem.station_routing || activeModalItem.station || '',
+                    isPantry: Boolean(activeModalItem.is_pantry),
+                    note: combinedNote
+                };
+            } else {
+                cart[cartKey].qty += qty;
+                if (combinedNote) cart[cartKey].note = combinedNote;
+            }
+
+            if (typeof renderCart === 'function') renderCart();
+            if (typeof syncCardsWithCart === 'function') syncCardsWithCart();
+
+            const modalEl = document.getElementById('itemDetailModal');
+            if (modalEl) {
+                modalEl.classList.add('hidden');
+                modalEl.classList.remove('flex');
+            }
+        }
+
         function openItemModal(item) {
             activeModalItem = item;
             activeModalQty = 1;
@@ -1089,7 +1204,7 @@ if (typeof io === 'function') {
             document.getElementById('modalItemTitle').innerText = `${item.name} ${activeMenuMode === 'parcel' ? '(Parcel Pack 🛍️)' : ''}`;
             document.getElementById('modalItemPrice').innerText = '₹' + item.price;
             document.getElementById('modalItemDesc').innerText = item.description || item.desc || 'Freshly prepared with authentic ingredients and secret spices.';
-           
+
             document.getElementById('modalDietaryBadge').innerHTML = `
                 <div class="w-3.5 h-3.5 border ${isVeg ? 'border-secondary' : 'border-primary'} flex items-center justify-center p-[2px] rounded-[3px]">
                     <div class="w-full h-full rounded-full ${isVeg ? 'bg-secondary' : 'bg-primary'}"></div>
@@ -1099,13 +1214,31 @@ if (typeof io === 'function') {
 
             document.getElementById('modalQtyDisplay').innerText = 1;
             document.getElementById('modalSpecialNotes').value = "";
-            document.getElementById('addonExtraButter').checked = false;
-           
-            selectSpiceLevel('Medium');
+
+            const butterEl = document.getElementById('addonExtraButter');
+            if (butterEl) {
+                butterEl.checked = false;
+                butterEl.onchange = updateModalButtonPrice;
+            }
+
+            const modalEl = document.getElementById('itemDetailModal');
+            if (modalEl) {
+                modalEl.querySelectorAll('button[onclick]').forEach(btn => {
+                    const oc = btn.getAttribute('onclick') || '';
+                    if (!/close|qty|spice/i.test(oc)) {
+                        btn.onclick = (e) => {
+                            e.preventDefault();
+                            submitCustomizedModalItem();
+                        };
+                    }
+                });
+            }
+
+            if (typeof selectSpiceLevel === 'function') selectSpiceLevel('Medium');
             updateModalButtonPrice();
 
-            document.getElementById('itemDetailModal').classList.remove('hidden');
-            document.getElementById('itemDetailModal').classList.add('flex');
+            modalEl.classList.remove('hidden');
+            modalEl.classList.add('flex');
         }
 
         function closeItemModal() {
@@ -1437,6 +1570,8 @@ if (typeof io === 'function') {
                 const autoPantry = typeof isDirectPantryItem === 'function' ? isDirectPantryItem(item.name, item.category) : false;
                 const isPantry = Boolean(item.isPantry || item.is_pantry || menuMeta.is_pantry || /pantry|bar|counter|waiter|cold/i.test(stationStr) || autoPantry);
 
+                const combinedNotes = [item.note, specialNotes].filter(Boolean).join(' | ');
+
                 const payload = {
                     restaurant_id: CUSTOMER_REST_ID,
                     restaurantId: CUSTOMER_REST_ID,
@@ -1450,7 +1585,7 @@ if (typeof io === 'function') {
                     order_type: parcelFlag ? 'Parcel' : 'Dine-In',
                     station: isPantry ? 'Pantry' : 'Kitchen',
                     status: "Pending",
-                    notes: specialNotes || item.note || '',
+                    notes: [item.note, specialNotes].filter(Boolean).join(' | '),
                     customer_name: name,
                     customer_phone: phone,
                     payment_mode: method || 'Cash'
@@ -1593,90 +1728,167 @@ if (typeof io === 'function') {
             const orders = Array.isArray(ordersList) ? ordersList : (window._latestLiveOrders || []);
             const totalItems = orders.reduce((sum, o) => sum + (Number(o.qty) || 1), 0);
             const placedTotal = Math.round(orders.reduce((sum, o) => sum + (Number(o.price) || 0), 0) * 100) / 100;
+            const formatMoney = (v) => (Math.round((Number(v) || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '');
 
             const badgeEl = document.getElementById('trackerItemsBadge');
             if (badgeEl) {
                 badgeEl.innerText = `${totalItems} Item${totalItems === 1 ? '' : 's'}`;
             }
 
-            const container =
-                document.getElementById('liveOrderTimeline') ||
-                document.getElementById('liveOrdersList') ||
-                document.getElementById('trackerOrdersList');
+            const overlay = document.getElementById('liveStatusModalOverlay');
+            if (!overlay) return;
 
-            if (!container) return;
-
-            if (orders.length === 0) {
-                container.innerHTML = `
-                    <div class="text-center py-6 text-xs text-on-surface-variant">
-                        এখনো কোনো অর্ডার প্লেস করা হয়নি।
-                    </div>
-                `;
-                return;
+            // ১. মোডালের হেডারে 'OrderTrack'-এর বদলে রেস্টুরেন্টের আসল নাম বসানো
+            const restTitle = document.getElementById('restaurantName')?.innerText?.trim();
+            if (restTitle && restTitle !== 'Restaurant') {
+                overlay.querySelectorAll('h1, h2, h3, span').forEach(el => {
+                    if (el.children.length === 0 && el.innerText.trim() === 'OrderTrack') {
+                        el.innerText = restTitle;
+                    }
+                });
             }
 
-            const getStatusBadge = (stRaw) => {
-                const st = String(stRaw || 'Pending').toLowerCase();
-                if (['served', 'delivered', 'completed_kitchen'].includes(st)) {
-                    return { label: 'Served ✓', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
+            // ২. Live Status-এর ৪টি ধাপ (Accepted -> Preparing -> Ready -> Served) আপডেট করা
+            let stageLevel = 0; // 0 = no order, 1 = Accepted, 2 = Preparing, 3 = Ready, 4 = Served
+            if (orders.length > 0) {
+                stageLevel = 1;
+                const statuses = orders.map(o => String(o.status || '').toLowerCase());
+                if (statuses.every(s => ['served', 'delivered', 'completed_kitchen'].includes(s))) {
+                    stageLevel = 4;
+                } else if (statuses.some(s => ['ready', 'food ready', 'food_ready', 'prepared', 'served', 'delivered'].includes(s))) {
+                    stageLevel = 3;
+                } else if (statuses.some(s => ['preparing', 'cooking', 'accepted', 'active', 'in_progress', 'in progress', 'confirmed'].includes(s))) {
+                    stageLevel = 2;
                 }
-                if (['ready', 'food ready', 'food_ready', 'prepared'].includes(st)) {
-                    return { label: 'Food Ready 🔔', cls: 'bg-blue-100 text-blue-800 border-blue-300' };
-                }
-                if (['preparing', 'cooking', 'accepted', 'active', 'in_progress', 'confirmed'].includes(st)) {
-                    return { label: 'Cooking 🔥', cls: 'bg-orange-100 text-orange-800 border-orange-300' };
-                }
-                return { label: 'Order Placed ⏳', cls: 'bg-amber-100 text-amber-800 border-amber-300' };
-            };
+            }
 
-            container.innerHTML = `
-                <div class="space-y-2.5">
-                    ${orders.map(o => {
-                        const badge = getStatusBadge(o.status);
-                        const qty = Number(o.qty || 1);
-                        const lineAmt = (Math.round((Number(o.price) || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '');
+            const stepRules = [
+                { level: 1, regex: /^Accepted/i, subActive: 'Order received', subIdle: 'Waiting' },
+                { level: 2, regex: /^Preparing/i, subActive: 'Chef is cooking...', subIdle: 'In queue' },
+                { level: 3, regex: /^Ready/i, subActive: 'Ready to serve!', subIdle: 'Almost there' },
+                { level: 4, regex: /^Served/i, subActive: 'Served at table', subIdle: 'Enjoy your meal' }
+            ];
+
+            stepRules.forEach(rule => {
+                const labelEl = Array.from(overlay.querySelectorAll('p, span, h4, div')).find(
+                    el => el.children.length === 0 && rule.regex.test(el.innerText.trim())
+                );
+                if (!labelEl) return;
+
+                const stepRow = labelEl.closest('.flex') || labelEl.parentElement?.parentElement;
+                const circle = stepRow ? stepRow.querySelector('.rounded-full') : null;
+                const isReached = stageLevel >= rule.level;
+
+                if (circle) {
+                    circle.style.backgroundColor = isReached ? '#006c4f' : '#eae7e7';
+                    circle.style.color = isReached ? '#ffffff' : '#8c7b7a';
+                }
+                labelEl.style.color = isReached ? '#1b1b1b' : '#9ca3af';
+                labelEl.style.fontWeight = isReached ? '700' : '500';
+
+                const subEl = labelEl.nextElementSibling;
+                if (subEl && subEl.children.length === 0) {
+                    subEl.innerText = isReached ? rule.subActive : rule.subIdle;
+                    subEl.style.color = isReached ? '#006c4f' : '#9ca3af';
+                }
+            });
+
+            // ৩. Order Summary-র ভেতরে অর্ডার করা আইটেম লিস্ট দেখানো
+            const summaryHeader = badgeEl ? badgeEl.parentElement : null;
+            const summaryBox = summaryHeader ? summaryHeader.parentElement : overlay;
+
+            Array.from(summaryBox.querySelectorAll('p, div, span')).forEach(el => {
+                if (el.children.length === 0 && /কোনো রানিং অর্ডার নেই|no running order|no active order/i.test(el.innerText)) {
+                    el.style.display = 'none';
+                }
+            });
+
+            let listHolder = document.getElementById('liveTrackerItemsContainer');
+            if (!listHolder && summaryHeader) {
+                listHolder = document.createElement('div');
+                listHolder.id = 'liveTrackerItemsContainer';
+                listHolder.className = 'py-2 space-y-1.5';
+                summaryHeader.insertAdjacentElement('afterend', listHolder);
+            }
+
+            if (listHolder) {
+                if (orders.length === 0) {
+                    listHolder.innerHTML = `<div class="text-center py-3 text-xs text-on-surface-variant">বর্তমানে কোনো রানিং অর্ডার নেই।</div>`;
+                } else {
+                    const getBadge = (stRaw) => {
+                        const st = String(stRaw || 'Pending').toLowerCase();
+                        if (['served', 'delivered', 'completed_kitchen'].includes(st)) return { txt: 'Served ✓', cls: 'bg-emerald-100 text-emerald-800' };
+                        if (['ready', 'food ready', 'food_ready', 'prepared'].includes(st)) return { txt: 'Ready 🔔', cls: 'bg-blue-100 text-blue-800' };
+                        if (['preparing', 'cooking', 'accepted', 'active', 'in_progress', 'confirmed'].includes(st)) return { txt: 'Cooking 🔥', cls: 'bg-orange-100 text-orange-800' };
+                        return { txt: 'Placed ⏳', cls: 'bg-amber-100 text-amber-800' };
+                    };
+
+                    listHolder.innerHTML = orders.map(o => {
+                        const b = getBadge(o.status);
+                        const q = Number(o.qty || 1);
+                        const amt = formatMoney(o.price || 0);
                         return `
-                            <div class="flex items-center justify-between p-3 rounded-xl bg-surface-container-low border border-outline-variant/50">
-                                <div>
-                                    <div class="font-display font-bold text-xs text-on-surface">${qty}x ${o.item_name}</div>
-                                    <div class="text-[11px] font-semibold text-on-surface-variant mt-0.5">₹${lineAmt}</div>
+                            <div class="flex items-center justify-between py-1.5 border-b border-outline-variant/30 last:border-b-0 text-xs">
+                                <div class="min-w-0 pr-2">
+                                    <span class="font-bold text-on-surface">${q}x ${o.item_name}</span>
+                                    <span class="ml-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold ${b.cls}">${b.txt}</span>
                                 </div>
-                                <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border ${badge.cls}">
-                                    ${badge.label}
-                                </span>
+                                <span class="font-display font-bold text-on-surface shrink-0">₹${amt}</span>
                             </div>
                         `;
-                    }).join('')}
-                    <div class="flex items-center justify-between pt-2.5 mt-2 border-t border-dashed border-outline-variant text-xs font-display font-bold text-on-surface">
-                        <span>Placed Orders Total</span>
-                        <span class="text-primary text-sm">₹${placedTotal.toFixed(2).replace(/\.00$/, '')}</span>
-                    </div>
-                </div>
-            `;
+                    }).join('');
+                }
+            }
+
+            // ৪. Total বিলের ₹0.00 আপডেট করা
+            Array.from(summaryBox.querySelectorAll('div')).forEach(row => {
+                if (row.children.length === 2) {
+                    const firstTxt = row.children[0].innerText.trim();
+                    if (/^(Total|সর্বমোট|कुल राशि)$/i.test(firstTxt)) {
+                        row.children[1].innerText = `₹${formatMoney(placedTotal)}`;
+                    }
+                }
+            });
         }
 
         function openLiveStatusModal() {
-            document.getElementById('liveStatusModalOverlay').classList.remove('hidden');
-            document.getElementById('liveStatusModalOverlay').classList.add('flex');
+            const overlay = document.getElementById('liveStatusModalOverlay');
+            if (!overlay) return;
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            renderLiveOrderTimeline(window._latestLiveOrders || []);
+            if (typeof fetchLiveOrders === 'function') fetchLiveOrders();
         }
 
         function closeLiveStatusModal() {
-            document.getElementById('liveStatusModalOverlay').classList.add('hidden');
-            document.getElementById('liveStatusModalOverlay').classList.remove('flex');
+            const overlay = document.getElementById('liveStatusModalOverlay');
+            if (!overlay) return;
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
         }
 
-        function requestFinalBillToWaiter() {
-            alert("🧾 বিলের অনুরোধ স্টাফদের কাছে পাঠানো হয়েছে!");
-        }
-
-        function openLiveStatusModal() {
-            document.getElementById('liveStatusModalOverlay').classList.remove('hidden');
-            document.getElementById('liveStatusModalOverlay').classList.add('flex');
-        }
-
-        function closeLiveStatusModal() {
-            document.getElementById('liveStatusModalOverlay').classList.add('hidden');
-            document.getElementById('liveStatusModalOverlay').classList.remove('flex');
+        async function requestFinalBillToWaiter() {
+            const restId = typeof ensureCustomerRestaurantId === 'function'
+                ? await ensureCustomerRestaurantId()
+                : (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '');
+            if (!restId) {
+                alert("⚠️ Restaurant QR সঠিকভাবে স্ক্যান হয়নি!");
+                return;
+            }
+            try {
+                await fetch(`${API_BASE_URL}/api/calls`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-restaurant-id': restId },
+                    body: JSON.stringify({
+                        restaurantId: restId,
+                        tableNo: currentTableNumber || '1',
+                        reason: 'Bill Request'
+                    })
+                });
+                alert("🧾 বিলের অনুরোধ ওয়েটার ও কাউন্টারে পাঠানো হয়েছে!");
+            } catch {
+                alert("🧾 বিলের অনুরোধ পাঠানো হয়েছে!");
+            }
         }
 
         // 11. SEARCH & CATEGORY FILTER
@@ -1769,6 +1981,43 @@ if (typeof io === 'function') {
             };
 
             const t = dict[key];
+
+            const tblNo = String(
+                (typeof currentTableNumber !== 'undefined' && currentTableNumber)
+                    ? currentTableNumber
+                    : (sessionStorage.getItem('OT_CUST_TABLE_NO') || '1')
+            ).trim();
+
+            const welcomeContent = {
+                en: {
+                    title: 'Welcome!',
+                    sub: `You are seated at Table ${tblNo}. Browse our digital menu and order directly to your table.`,
+                    btn: 'Start Ordering →'
+                },
+                bn: {
+                    title: 'স্বাগতম!',
+                    sub: `আপনি Table ${tblNo}-এ বসেছেন। ডিজিটাল মেনু দেখে সহজে নিজের টেবিলে অর্ডার দিন।`,
+                    btn: 'মেনু দেখুন →'
+                },
+                hi: {
+                    title: 'स्वागत है!',
+                    sub: `आप Table ${tblNo} पर बैठे हैं। डिजिटल मेनू देखें और सीधे अपनी टेबल पर ऑर्डर दें।`,
+                    btn: 'मेनू देखें →'
+                }
+            };
+
+            const wc = welcomeContent[key] || welcomeContent.en;
+            const wTitle = document.getElementById('welcomeTitleText');
+            const wSub = document.getElementById('welcomeSubtitleText');
+            const wBtn = document.getElementById('welcomeStartBtn');
+            const wSel = document.getElementById('welcomeLangSelect');
+            const hSel = document.getElementById('languageSelect');
+
+            if (wTitle) wTitle.innerText = wc.title;
+            if (wSub) wSub.innerText = wc.sub;
+            if (wBtn) wBtn.innerText = wc.btn;
+            if (wSel) wSel.value = key;
+            if (hSel) hSel.value = key;
 
             // ১. Input placeholders আপডেট
             const searchEl = document.getElementById('searchInput');
