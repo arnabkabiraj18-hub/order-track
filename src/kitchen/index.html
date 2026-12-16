@@ -21,6 +21,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet"/>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+    
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#991b1b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
     <script>
@@ -72,10 +77,67 @@
             50% { box-shadow: 0 0 0 6px rgba(183, 18, 42, 0.18); }
         }
         .ticket-glow { animation: softGlow 2s infinite ease-in-out; }
+        /* Mobile & Tablet Responsive Layout for Kitchen KDS */
+@media (max-width: 768px) {
+    header, .kds-header {
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        padding: 10px 12px !important;
+    }
+    #ordersGrid, .orders-grid, #kitchenOrdersContainer {
+        grid-template-columns: 1fr !important;
+        gap: 12px !important;
+        padding: 10px !important;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 1180px) {
+    #ordersGrid, .orders-grid, #kitchenOrdersContainer {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 14px !important;
+    }
+}
+
+/* Boro touch-friendly checkbox o button */
+.kds-item-checkbox {
+    width: 22px !important;
+    height: 22px !important;
+    cursor: pointer;
+    accent-color: #006c4f;
+    flex-shrink: 0;
+}
+
+.kds-action-btn {
+    min-height: 46px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    border-radius: 12px !important;
+    width: 100%;
+    cursor: pointer;
+    transition: transform 0.12s ease;
+}
+
+.kds-action-btn:active {
+    transform: scale(0.98);
+}
+
+@media (max-width: 768px) {
+            #kotGrid {
+                grid-template-columns: 1fr !important;
+                gap: 12px !important;
+            }
+        }
+        @media (min-width: 769px) and (max-width: 1180px) {
+            #kotGrid {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 14px !important;
+            }
+        }
     </style>
 
     <!-- <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script> -->
      <script src="/socket.io/socket.io.js"></script>
+     
 </head>
 <body class="bg-surface text-on-surface font-body min-h-screen p-4 md:p-6 flex flex-col antialiased select-none">
 
@@ -135,8 +197,9 @@
 
                 <span id="kitchenSlotBadge" class="text-[11px] font-bold bg-secondary-container/40 text-secondary px-3 py-2 rounded-xl border border-secondary/20">Kitchen 1/4</span>
                 
-                <button id="installAppBtn" type="button" onclick="installPWAApp()" class="hidden px-3 py-2 bg-secondary text-white rounded-xl text-xs font-bold items-center gap-1 shadow-xs">
-                    <span class="material-symbols-outlined text-sm">download</span> Install App
+                <button id="installKitchenAppBtn" onclick="installKitchenPWA()" class="hidden px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs active:scale-95">
+                <span class="material-symbols-outlined text-base">download</span>
+                <span>Install App</span>
                 </button>
 
                 <button type="button" onclick="logoutKitchenDevice()" title="Release Slot" class="p-2 text-error hover:bg-red-50 rounded-xl transition-all">
@@ -537,10 +600,112 @@ if (typeof io === 'function') {
         console.error('fetchLiveOrders error:', e);
     }
 }
+        window._kdsWaiterCalledSig = window._kdsWaiterCalledSig || {};
+
+        function getKdsHeaders() {
+            const restId = sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '';
+            const token = sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token') || '';
+            const h = { 'Content-Type': 'application/json' };
+            if (restId) h['x-restaurant-id'] = restId;
+            if (token) h['Authorization'] = `Bearer ${token}`;
+            return h;
+        }
+
+        // ধাপ ১: 'Start Cooking' ক্লিক করলে টেবিলের Pending অর্ডারগুলো 'Preparing' হবে (Customer Live Status আপডেট হবে)
+        async function startTableCooking(tableNo) {
+            const target = String(tableNo);
+            const tableOrders = Object.values(rawOrders || {}).filter(o =>
+                String(o.table_no || '1') === target &&
+                String(o.status || 'Pending').toLowerCase() === 'pending' &&
+                o.status !== 'Served' &&
+                o.kitchen_status !== 'HandedOver'
+            );
+
+            delete window._kdsWaiterCalledSig[target];
+
+            tableOrders.forEach(o => {
+                if (rawOrders[o.id]) rawOrders[o.id].status = 'Preparing';
+            });
+            renderKDS();
+
+            for (const o of tableOrders) {
+                await fetch(`${API_BASE_URL}/api/orders/${o.id}/status`, {
+                    method: 'PUT',
+                    headers: getKdsHeaders(),
+                    body: JSON.stringify({ status: 'Preparing' })
+                }).catch(() => {});
+            }
+            if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
+        }
+
+        // ধাপ ২: চেকবক্সে ক্লিক করলে শুধু আইটেম Ready/Preparing হবে (কোনো অটো ওয়েটার কল যাবে না)
+        async function toggleSingleItemReady(orderId, isChecked) {
+            const nextStatus = isChecked ? 'Ready' : 'Preparing';
+            if (rawOrders && rawOrders[orderId]) {
+                rawOrders[orderId].status = nextStatus;
+            }
+            renderKDS();
+
+            await fetch(`${API_BASE_URL}/api/orders/${orderId}/status`, {
+                method: 'PUT',
+                headers: getKdsHeaders(),
+                body: JSON.stringify({ status: nextStatus })
+            }).catch(() => {});
+
+            if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
+        }
+
+        // ধাপ ৩: শেফ নিজে বাটনে ক্লিক করলে সব আইটেম Ready হবে এবং ওয়েটারকে কল যাবে
+        async function markEntireTableKotReady(tableNo) {
+            const target = String(tableNo);
+            const restId = sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '';
+            const tableOrders = Object.values(rawOrders || {}).filter(o =>
+                String(o.table_no || '1') === target &&
+                o.skip_kitchen !== true &&
+                o.is_pantry !== true &&
+                String(o.station || '').toLowerCase() !== 'pantry' &&
+                o.kitchen_status !== 'HandedOver' &&
+                o.status !== 'Served'
+            );
+
+            const isParcel = target.toUpperCase().startsWith('PARCEL-') ||
+                tableOrders.some(i => i.is_parcel === true || /parcel/i.test(String(i.order_type || '')));
+
+            tableOrders.forEach(o => {
+                if (rawOrders[o.id]) rawOrders[o.id].status = 'Ready';
+            });
+
+            window._kdsWaiterCalledSig[target] = tableOrders.map(o => o.id).sort().join(',');
+            renderKDS();
+
+            for (const o of tableOrders) {
+                if (o.status !== 'Ready') {
+                    await fetch(`${API_BASE_URL}/api/orders/${o.id}/status`, {
+                        method: 'PUT',
+                        headers: getKdsHeaders(),
+                        body: JSON.stringify({ status: 'Ready' })
+                    }).catch(() => {});
+                }
+            }
+
+            await fetch(`${API_BASE_URL}/api/calls`, {
+                method: 'POST',
+                headers: getKdsHeaders(),
+                body: JSON.stringify({
+                    restaurantId: restId,
+                    tableNo: target,
+                    reason: isParcel ? 'Parcel Pickup Ready' : 'Food Ready'
+                })
+            }).catch(() => {});
+
+            if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
+        }
+
         function renderKDS() {
             const grid = document.getElementById('kotGrid');
+            if (!grid) return;
             grid.innerHTML = "";
-            const station = document.getElementById('kdsStationFilter').value;
+            const station = document.getElementById('kdsStationFilter')?.value || 'all';
 
             const grps = {};
             const itemTotals = {};
@@ -564,7 +729,9 @@ if (typeof io === 'function') {
                 }
             }
 
-            renderChefSummaryPills(itemTotals, Object.keys(grps).length);
+            if (typeof renderChefSummaryPills === 'function') {
+                renderChefSummaryPills(itemTotals, Object.keys(grps).length);
+            }
 
             const tables = Object.keys(grps);
             if (tables.length === 0) {
@@ -578,22 +745,30 @@ if (typeof io === 'function') {
             tables.forEach(t => {
                 const items = grps[t];
                 const isTakeawayParcel = t.toUpperCase().startsWith("PARCEL-") || items.some(i => i.is_parcel === true || /parcel/i.test(String(i.order_type || '')));
+                const hasPendingItems = items.some(i => String(i.status || 'Pending').toLowerCase() === 'pending');
                 const allReady = items.every(i => i.status === 'Ready');
                 const hasAnyReady = items.some(i => i.status === 'Ready');
+
+                const currentSig = items.map(i => i.key).sort().join(',');
+                const isWaiterAlreadyCalled = !hasPendingItems && window._kdsWaiterCalledSig[t] === currentSig;
+
                 const ticketTime = new Date(items[0].created_at || now).getTime();
                 const elapsedSecs = Math.floor((now - ticketTime) / 1000);
                 const elapsedMins = Math.floor(elapsedSecs / 60);
-                
+
                 const isOverdue = elapsedMins >= 15;
-                const isOver2MinsReady = hasAnyReady && elapsedMins >= 2;
+                const isOver2MinsReady = isWaiterAlreadyCalled && elapsedMins >= 2;
 
                 let borderTheme = isTakeawayParcel ? "border-amber-500" : "border-primary";
                 let badgeClass = isTakeawayParcel ? "bg-amber-100 text-amber-800" : "bg-primary/10 text-primary";
 
-                if (isOverdue && !allReady) {
+                if (hasPendingItems) {
+                    borderTheme = "border-blue-600 border-2";
+                    badgeClass = "bg-blue-100 text-blue-800 animate-pulse";
+                } else if (isOverdue && !allReady) {
                     borderTheme = "border-error border-2";
                     badgeClass = "bg-red-100 text-error animate-pulse";
-                } else if (allReady) {
+                } else if (isWaiterAlreadyCalled) {
                     borderTheme = isOver2MinsReady ? "border-error border-2" : "border-secondary";
                     badgeClass = "bg-secondary-container/40 text-secondary";
                 } else if (hasAnyReady) {
@@ -608,7 +783,31 @@ if (typeof io === 'function') {
                 const orderTimeStr = new Date(items[0].created_at || now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
                 const card = document.createElement('div');
-                card.className = `bg-surface-container-lowest p-5 rounded-3xl border-t-4 ${borderTheme} border-x border-b border-surface-container-highest shadow-sm space-y-3 flex flex-col justify-between`;
+                card.className = `bg-surface-container-lowest p-4 sm:p-5 rounded-3xl border-t-4 ${borderTheme} border-x border-b border-surface-container-highest shadow-sm space-y-3 flex flex-col justify-between`;
+
+                let mainActionBtnHtml = '';
+                if (hasPendingItems) {
+                    mainActionBtnHtml = `
+                        <button type="button" onclick="startTableCooking('${t}')" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm active:scale-98 transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                            <span class="material-symbols-outlined text-base">skillet</span>
+                            Start Cooking (রান্না শুরু করুন)
+                        </button>
+                    `;
+                } else {
+                    const btnColor = isWaiterAlreadyCalled
+                        ? 'bg-secondary text-white'
+                        : (isTakeawayParcel ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-primary text-white');
+                    const btnLabel = isWaiterAlreadyCalled
+                        ? 'Call Again (আবার ডাকুন)'
+                        : (isTakeawayParcel ? '📢 Call Counter Pickup' : 'প্রস্তুত খাবার ডাকুন (Call Waiter)');
+
+                    mainActionBtnHtml = `
+                        <button type="button" onclick="markEntireTableKotReady('${t}')" class="w-full py-3 ${btnColor} rounded-xl text-xs font-bold shadow-sm active:scale-98 transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                            <span class="material-symbols-outlined text-base">notifications</span>
+                            ${btnLabel}
+                        </button>
+                    `;
+                }
 
                 card.innerHTML = `
                     <div class="space-y-3">
@@ -622,7 +821,7 @@ if (typeof io === 'function') {
                             </div>
                             <div class="text-right">
                                 <span class="text-[11px] font-bold ${badgeClass} px-2.5 py-0.5 rounded-full inline-block">
-                                    ${allReady ? (isOver2MinsReady ? '⚠️ Delay' : 'All Ready') : (hasAnyReady ? 'Partial Ready' : `⏱️ ${timeDisplay}`)}
+                                    ${hasPendingItems ? '🆕 New Order' : (isWaiterAlreadyCalled ? (isOver2MinsReady ? '⚠️ Delay' : 'Waiter Called') : `⏱️ ${timeDisplay}`)}
                                 </span>
                             </div>
                         </div>
@@ -630,21 +829,27 @@ if (typeof io === 'function') {
                         <ul class="space-y-2 text-xs divide-y divide-surface-container-highest">
                             ${items.map(i => {
                                 const isItemReady = i.status === 'Ready';
+                                const isItemPending = String(i.status || 'Pending').toLowerCase() === 'pending';
                                 const itemNote = i.notes || '';
                                 const isItemPacked = i.is_parcel === true || isTakeawayParcel;
+                                const statusText = isItemReady ? 'Ready' : (isItemPending ? 'New' : 'Cooking');
+                                const statusCls = isItemReady
+                                    ? 'bg-secondary-container/40 text-secondary'
+                                    : (isItemPending ? 'bg-blue-100 text-blue-800' : 'bg-surface-container text-on-surface-variant');
+
                                 return `
                                     <li class="pt-2 select-none">
-                                        <div class="flex justify-between items-start">
-                                            <div class="flex items-start gap-2">
-                                                <input type="checkbox" onchange="toggleSingleItemReady('${i.key}', this.checked)" ${isItemReady ? 'checked' : ''} class="mt-0.5 w-4 h-4 rounded text-secondary focus:ring-secondary border-outline-variant cursor-pointer">
+                                        <div class="flex justify-between items-start gap-2">
+                                            <div class="flex items-start gap-2.5">
+                                                <input type="checkbox" onchange="toggleSingleItemReady('${i.key}', this.checked)" ${isItemReady ? 'checked' : ''} class="mt-0.5 w-5 h-5 rounded text-secondary focus:ring-secondary border-outline-variant cursor-pointer shrink-0">
                                                 <div>
                                                     <span class="font-bold text-on-surface ${isItemReady ? 'line-through text-secondary' : ''}">${i.qty}x ${i.item_name}</span>
                                                     ${isItemPacked ? `<div class="mt-0.5"><span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 bg-amber-100 border border-amber-300 text-amber-900 font-extrabold rounded text-[9px] uppercase"><span class="material-symbols-outlined text-[10px]">inventory_2</span> Pack In Container</span></div>` : ''}
                                                 </div>
                                             </div>
-                                            <span class="text-[10px] font-bold ${isItemReady ? 'bg-secondary-container/40 text-secondary' : 'bg-surface-container text-on-surface-variant'} px-2 py-0.5 rounded-md">${isItemReady ? 'Ready' : 'Cooking'}</span>
+                                            <span class="text-[10px] font-bold ${statusCls} px-2 py-0.5 rounded-md shrink-0">${statusText}</span>
                                         </div>
-                                        ${itemNote ? `<div class="mt-1 ml-6 p-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">Note: ${itemNote}</div>` : ''}
+                                        ${itemNote ? `<div class="mt-1 ml-7 p-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">Note: ${itemNote}</div>` : ''}
                                     </li>
                                 `;
                             }).join('')}
@@ -652,11 +857,8 @@ if (typeof io === 'function') {
                     </div>
 
                     <div class="pt-2 border-t border-surface-container-highest space-y-2">
-                        <button type="button" onclick="markEntireTableKotReady('${t}')" class="w-full py-2.5 ${hasAnyReady ? 'bg-secondary text-white' : (isTakeawayParcel ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-primary text-white')} rounded-xl text-xs font-bold shadow-sm active:scale-98 transition-all flex items-center justify-center gap-1.5">
-                            <span class="material-symbols-outlined text-base">notifications</span>
-                            ${hasAnyReady ? 'Call Again (আবার ডাকুন)' : (isTakeawayParcel ? '📢 Call Counter Pickup' : 'প্রস্তুত খাবার ডাকুন (Call Waiter)')}
-                        </button>
-                        ${(isTakeawayParcel && allReady) ? `<button type="button" onclick="chefClearParcelHandover('${t}')" class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs active:scale-98 transition-all flex items-center justify-center gap-1"><span class="material-symbols-outlined text-base">done_all</span> Handover to Counter (Clear Screen)</button>` : ''}
+                        ${mainActionBtnHtml}
+                        ${(isTakeawayParcel && allReady) ? `<button type="button" onclick="chefClearParcelHandover('${t}')" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs active:scale-98 transition-all flex items-center justify-center gap-1 cursor-pointer"><span class="material-symbols-outlined text-base">done_all</span> Handover to Counter (Clear Screen)</button>` : ''}
                     </div>
                 `;
                 grid.appendChild(card);
@@ -798,6 +1000,44 @@ if (typeof io === 'function') {
             } catch(e) {}
         }
 
+        function initStockOutSearch() {
+    const stockModal =
+        document.getElementById('stockOutModal') ||
+        document.getElementById('stockModal') ||
+        document.querySelector('[id*="stock" i][class*="fixed"]');
+
+    if (!stockModal) return;
+
+    const listBox =
+        document.getElementById('stockOutList') ||
+        document.getElementById('stockItemsList') ||
+        stockModal.querySelector('.overflow-y-auto');
+
+    if (!listBox || document.getElementById('kdsStockSearchInput')) return;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'sticky top-0 z-10 bg-white pb-2.5 pt-1';
+    wrapper.innerHTML = `
+        <input
+            type="text"
+            id="kdsStockSearchInput"
+            placeholder="Search menu item for stock out..."
+            class="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl outline-none focus:border-red-700"
+        />
+    `;
+
+    listBox.parentElement.insertBefore(wrapper, listBox);
+
+    const searchInput = document.getElementById('kdsStockSearchInput');
+    searchInput.addEventListener('input', (e) => {
+        const q = e.target.value.toLowerCase().trim();
+        Array.from(listBox.children).forEach(row => {
+            const text = (row.innerText || '').toLowerCase();
+            row.style.display = (!q || text.includes(q)) ? '' : 'none';
+        });
+    });
+}
+
         function logoutKitchenDevice() {
             if (confirm("Release Kitchen Screen slot?")) {
                 sessionStorage.removeItem('KITCHEN_AUTHENTICATED');
@@ -936,46 +1176,102 @@ if (typeof io === 'function') {
             verifyStaffDeviceActive();
             setInterval(verifyStaffDeviceActive, 12000);
         });
-    </script>
-<script type="module">
-    import { api } from '../api.js';
 
-    const activeRestId = (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID)
-        ? RESTAURANT_ID
-        : (localStorage.getItem('restaurantId') || 'REST_001');
+        // 1. PWA Service Worker & Install Prompt
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 
-    async function loadKitchenOrders() {
-        try {
-            if (api && typeof api.getKitchenOrders === 'function') {
-                const data = await api.getKitchenOrders(activeRestId);
-                console.log("Kitchen Orders:", data);
-            }
-            if (typeof fetchLiveOrders === 'function') {
-                await fetchLiveOrders();
-            }
-        } catch (err) {
-            console.error("Error loading kitchen orders:", err.message);
-        }
+let deferredKitchenPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredKitchenPrompt = e;
+    const btn = document.getElementById('installKitchenAppBtn');
+    if (btn) btn.classList.remove('hidden');
+});
+
+async function installKitchenPWA() {
+    if (deferredKitchenPrompt) {
+        deferredKitchenPrompt.prompt();
+        await deferredKitchenPrompt.userChoice;
+        deferredKitchenPrompt = null;
+        const btn = document.getElementById('installKitchenAppBtn');
+        if (btn) btn.classList.add('hidden');
+    } else {
+        alert("Browser menu (⋮) theke 'Add to Home screen' ba 'Install app' click korun—app icon home screen-e save hoye jabe.");
+    }
+}
+
+// 2. Step 1: Chef 'Start Cooking' click korle status 'Preparing' hobe (Customer Live Status update hobe)
+async function startCookingForTable(orderIds) {
+    const ids = Array.isArray(orderIds) ? orderIds : [orderIds];
+    const restId = sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '';
+
+    for (const id of ids) {
+        await fetch(`${API_BASE_URL}/api/orders/${id}/status`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-restaurant-id': restId
+            },
+            body: JSON.stringify({ status: 'Preparing' })
+        }).catch(() => {});
+    }
+    if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
+}
+
+// 3. Step 2: Checkbox click korle SHUDHU item 'Ready' mark hobe (Kono auto waiter call jabe na!)
+async function toggleItemReadyOnly(orderId, isChecked) {
+    const restId = sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '';
+    const nextStatus = isChecked ? 'Ready' : 'Preparing';
+
+    await fetch(`${API_BASE_URL}/api/orders/${orderId}/status`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-restaurant-id': restId
+        },
+        body: JSON.stringify({ status: nextStatus })
+    }).catch(() => {});
+
+    if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
+}
+
+// 4. Step 3: Chef nije 'Food Ready • Call Waiter' button click korle Ready + Waiter Call hobe
+async function markReadyAndCallWaiter(tableNo, orderIds) {
+    const ids = Array.isArray(orderIds) ? orderIds : [orderIds];
+    const restId = sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '';
+
+    for (const id of ids) {
+        await fetch(`${API_BASE_URL}/api/orders/${id}/status`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-restaurant-id': restId
+            },
+            body: JSON.stringify({ status: 'Ready' })
+        }).catch(() => {});
     }
 
-    window.updateStatus = async function(orderId, newStatus) {
-        try {
-            if (api && typeof api.updateOrderStatus === 'function') {
-                await api.updateOrderStatus(orderId, newStatus);
-            }
-            if (typeof fetchLiveOrders === 'function') {
-                await fetchLiveOrders();
-            }
-        } catch (err) {
-            alert("Failed to update status: " + err.message);
-        }
-    };
+    await fetch(`${API_BASE_URL}/api/calls`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-restaurant-id': restId
+        },
+        body: JSON.stringify({
+            restaurantId: restId,
+            tableNo: String(tableNo),
+            reason: 'Food Ready'
+        })
+    }).catch(() => {});
 
-    setInterval(() => {
-        if (typeof fetchLiveOrders === 'function') {
-            fetchLiveOrders();
-        }
-    }, 5000);
-</script>
+    if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(initStockOutSearch, 600);
+});
+    </script>
 </body>
 </html>
