@@ -1886,15 +1886,129 @@ if (typeof io === 'function') {
         }
 
         // 11. SEARCH & CATEGORY FILTER
-        function searchMenu() {
-            const input = document.getElementById('searchInput').value.toLowerCase();
-            const cards = document.querySelectorAll('#menuListContainer > div');
-            cards.forEach(c => {
-                const title = c.querySelector('h4')?.innerText.toLowerCase() || '';
-                c.style.display = title.includes(input) ? 'flex' : 'none';
-            });
+        function normalizeFoodSpelling(str) {
+            return String(str || '')
+                .toLowerCase()
+                // বাংলা যুক্তাক্ষর/নুকতা (য়/য়, ড়/ড়) একরকম করা
+                .replace(/\u09DF/g, 'য')
+                .replace(/\u09DC/g, 'ড')
+                .replace(/\u09DD/g, 'ঢ')
+                .replace(/\u09BC/g, '')
+                .replace(/[^a-z0-9\u0980-\u09FF\u0900-\u097F\s]/g, ' ')
+                // Indian খাবার ও ইংরেজি বানানের সাধারণ পরিবর্তন এক করা
+                .replace(/iy|ey|ay/g, 'i')
+                .replace(/ee|ea/g, 'i')
+                .replace(/oo|ou/g, 'u')
+                .replace(/aa/g, 'a')
+                .replace(/y/g, 'i')
+                .replace(/ck/g, 'k')
+                .replace(/ph/g, 'f')
+                .replace(/bh/g, 'v')
+                .replace(/w/g, 'v')
+                .replace(/z/g, 'j')
+                .replace(/q/g, 'k')
+                .replace(/sh/g, 's')
+                .replace(/kh/g, 'k')
+                .replace(/gh/g, 'g')
+                .replace(/th/g, 't')
+                .replace(/dh/g, 'd')
+                .replace(/chh/g, 'ch')
+                .replace(/([a-z])\1+/g, '$1')
+                .replace(/\s+/g, ' ')
+                .trim();
         }
 
+        function getSpellingDistance(a, b) {
+            if (a === b) return 0;
+            if (!a.length) return b.length;
+            if (!b.length) return a.length;
+
+            const dp = Array.from({ length: b.length + 1 }, (_, i) => [i]);
+            for (let j = 0; j <= a.length; j++) dp[0][j] = j;
+
+            for (let i = 1; i <= b.length; i++) {
+                for (let j = 1; j <= a.length; j++) {
+                    const cost = b[i - 1] === a[j - 1] ? 0 : 1;
+                    dp[i][j] = Math.min(
+                        dp[i - 1][j] + 1,
+                        dp[i][j - 1] + 1,
+                        dp[i - 1][j - 1] + cost
+                    );
+                }
+            }
+            return dp[b.length][a.length];
+        }
+
+        function getCardMatchScore(rawText, rawQuery) {
+            if (!rawQuery) return 100;
+            if (rawText.includes(rawQuery)) return 100;
+
+            const normText = normalizeFoodSpelling(rawText);
+            const normQuery = normalizeFoodSpelling(rawQuery);
+            if (normQuery && normText.includes(normQuery)) return 85;
+
+            const qWords = normQuery.split(' ').filter(Boolean);
+            const tWords = normText.split(' ').filter(Boolean);
+            if (!qWords.length || !tWords.length) return 0;
+
+            let scoreSum = 0;
+            for (const qw of qWords) {
+                let best = 0;
+                const maxTypos = qw.length <= 3 ? 0 : (qw.length <= 5 ? 1 : 2);
+
+                for (const tw of tWords) {
+                    if (tw.startsWith(qw) || tw.includes(qw)) {
+                        best = Math.max(best, 75);
+                        break;
+                    }
+                    if (maxTypos > 0 && Math.abs(tw.length - qw.length) <= maxTypos) {
+                        const dist = getSpellingDistance(qw, tw);
+                        if (dist <= maxTypos) {
+                            best = Math.max(best, 65 - dist * 15);
+                        }
+                    }
+                }
+                if (best === 0) return 0;
+                scoreSum += best;
+            }
+            return Math.round(scoreSum / qWords.length);
+        }
+
+        function searchMenu() {
+            const container = document.getElementById('menuListContainer');
+            if (!container) return;
+
+            const input = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
+            const cards = Array.from(container.children).filter(c => c.querySelector('h4'));
+
+            cards.forEach((c, idx) => {
+                if (c.dataset.origOrder === undefined) c.dataset.origOrder = String(idx);
+            });
+
+            if (!input) {
+                cards
+                    .sort((a, b) => Number(a.dataset.origOrder) - Number(b.dataset.origOrder))
+                    .forEach(c => {
+                        c.style.display = 'flex';
+                        container.appendChild(c);
+                    });
+                return;
+            }
+
+            const scored = cards.map(c => {
+                const title = c.querySelector('h4')?.innerText.toLowerCase() || '';
+                const desc = c.querySelector('p')?.innerText.toLowerCase() || '';
+                const score = getCardMatchScore(`${title} ${desc}`, input);
+                return { card: c, score };
+            });
+
+            scored
+                .sort((a, b) => b.score - a.score)
+                .forEach(({ card, score }) => {
+                    card.style.display = score > 0 ? 'flex' : 'none';
+                    container.appendChild(card);
+                });
+        }
         function filterCategory(cat, btn) {
             document.querySelectorAll('.category-btn').forEach(b => {
                 b.className = "category-btn flex-shrink-0 h-9 px-4 rounded-full font-body text-xs font-semibold bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-all";
