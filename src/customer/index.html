@@ -124,7 +124,41 @@
     </div>
 
     <!-- 2. TOP APP BAR -->
-    <header class="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-outline-variant/40 px-4 h-14 flex items-center justify-between gap-2">
+    <!-- 1. Full-Screen Welcome Overlay (Alada container) -->
+    <div id="welcomeOverlay" class="fixed inset-0 z-50 bg-surface flex items-center justify-center p-6">
+        <div class="w-full max-w-sm bg-surface-container-lowest rounded-3xl p-7 shadow-lg border border-outline-variant/50 text-center space-y-5">
+            <div class="flex justify-center">
+                <select id="welcomeLangSelect" onchange="switchAppLanguage(this.value)" class="text-xs font-display font-bold bg-surface-container-low border border-outline-variant/70 rounded-full px-4 py-1.5 text-on-surface outline-none cursor-pointer">
+                    <option value="en">English</option>
+                    <option value="bn">বাংলা</option>
+                    <option value="hi">हिन्दी</option>
+                </select>
+            </div>
+
+            <div id="welcomeLogoBox" class="w-20 h-20 mx-auto rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-display font-extrabold text-2xl overflow-hidden shadow-xs">
+                R
+            </div>
+
+            <div class="space-y-1.5">
+                <h2 id="welcomeTitleText" class="font-display font-extrabold text-xl text-on-surface tracking-tight">
+                    Welcome!
+                </h2>
+                <p id="welcomeSubtitleText" class="text-xs text-on-surface-variant leading-relaxed px-2">
+                    You are seated at Table 1. Browse our digital menu and order directly to your table.
+                </p>
+            </div>
+
+            <button type="button"
+                    id="welcomeStartBtn"
+                    onclick="enterDigitalMenu()"
+                    class="w-full py-3.5 bg-primary hover:bg-primary-container text-on-primary font-display font-bold text-sm rounded-2xl shadow-md active:scale-95 transition-all cursor-pointer">
+                Start Ordering →
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. Top Navbar (Mobile + Desktop du-jaygatei visible thakbe) -->
+    <header id="topAppHeader" class="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-outline-variant/40 px-4 h-14 !flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
             <div id="restaurantLogoBox" class="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-display font-extrabold text-xs overflow-hidden shrink-0">
                 R
@@ -2022,9 +2056,34 @@ if (typeof io === 'function') {
             });
         }
 
+        function getWelcomeStorageKey() {
+            const tbl = String(
+                (typeof currentTableNumber !== 'undefined' && currentTableNumber)
+                    ? currentTableNumber
+                    : (new URLSearchParams(window.location.search).get('table') || sessionStorage.getItem('OT_CUST_TABLE_NO') || '1')
+            ).trim();
+            return `OT_WELCOME_DONE_T_${tbl}`;
+        }
+
+        // Page load howar sathe sathei check korbe age welcome screen par hoyeche kina
+        (function checkWelcomeAlreadyDone() {
+            try {
+                if (sessionStorage.getItem(getWelcomeStorageKey()) === '1') {
+                    const overlay = document.getElementById('welcomeOverlay');
+                    if (overlay) overlay.classList.add('hidden');
+                }
+            } catch {}
+        })();
+
         function enterDigitalMenu() {
             const wSel = document.getElementById('welcomeLangSelect');
-            if (wSel) switchAppLanguage(wSel.value);
+            if (wSel && typeof switchAppLanguage === 'function') {
+                switchAppLanguage(wSel.value);
+            }
+
+            try {
+                sessionStorage.setItem(getWelcomeStorageKey(), '1');
+            } catch {}
 
             const overlay = document.getElementById('welcomeOverlay');
             if (overlay) overlay.classList.add('hidden');
