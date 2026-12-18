@@ -227,7 +227,7 @@
 
             <!-- Row 2: Stock Out & Station Filter (Phone-e 50%-50% side-by-side) -->
             <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
-                <button type="button" onclick="if(typeof openStockOutModal==='function')openStockOutModal();" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/60 text-on-surface text-xs font-bold flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer">
+                <button type="button" onclick="openStockModal()" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/60 text-on-surface text-xs font-bold flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer">
                     <span class="material-symbols-outlined text-sm text-error">block</span>
                     <span id="stockOutBtnLabel">Out of Stock</span>
                 </button>
@@ -634,106 +634,193 @@ if (typeof io === 'function') {
         console.error('fetchLiveOrders error:', e);
     }
 }
-        window._kdsWaiterCalledSig = window._kdsWaiterCalledSig || {};
+
+window.deferredKitchenPrompt = window.deferredKitchenPrompt || null;
+window._kdsWaiterCalledSig = window._kdsWaiterCalledSig || {};
+function getKdsApiBase() {
+    if (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) {
+        return String(API_BASE_URL).replace(/\/+$/, '');
+    }
+    return (!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+        ? 'https://order-track-qibw.onrender.com'
+        : window.location.origin.replace(/\/+$/, '');
+}
+function getKdsRestId() {
+    return String(
+        sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+        sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+        localStorage.getItem('restaurantId') ||
+        localStorage.getItem('CV_DEVICE_REST_ID') ||
+        (typeof RESTAURANT_ID !== 'undefined' ? RESTAURANT_ID : '') ||
+        ''
+    ).trim();
+}
 
         function getKdsHeaders() {
-            const restId = sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '';
-            const token = sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token') || '';
-            const h = { 'Content-Type': 'application/json' };
-            if (restId) h['x-restaurant-id'] = restId;
-            if (token) h['Authorization'] = `Bearer ${token}`;
-            return h;
-        }
+    const restId = getKdsRestId();
+    const token =
+        sessionStorage.getItem('CV_AUTH_TOKEN') ||
+        sessionStorage.getItem('token') ||
+        localStorage.getItem('CV_AUTH_TOKEN') ||
+        localStorage.getItem('token') ||
+        localStorage.getItem('authToken') ||
+        '';
+    const h = { 'Content-Type': 'application/json' };
+    if (restId) h['x-restaurant-id'] = restId;
+    if (token) h['Authorization'] = `Bearer ${token}`;
+    return h;
+}
+function refreshKdsSafe() {
+    if (typeof fetchKitchenOrders === 'function') return fetchKitchenOrders();
+    if (typeof fetchOrders === 'function') return fetchOrders();
+    if (typeof loadKitchenOrders === 'function') return loadKitchenOrders();
+    if (typeof loadOrders === 'function') return loadOrders();
+    if (typeof renderKDS === 'function') renderKDS();
+}
 
         // ধাপ ১: 'Start Cooking' ক্লিক করলে টেবিলের Pending অর্ডারগুলো 'Preparing' হবে (Customer Live Status আপডেট হবে)
         async function startTableCooking(tableNo) {
-            const target = String(tableNo);
-            const tableOrders = Object.values(rawOrders || {}).filter(o =>
-                String(o.table_no || '1') === target &&
-                String(o.status || 'Pending').toLowerCase() === 'pending' &&
-                o.status !== 'Served' &&
-                o.kitchen_status !== 'HandedOver'
-            );
+    const target = String(tableNo);
+    const entries = Object.entries(typeof rawOrders !== 'undefined' && rawOrders ? rawOrders : {});
+    const tableOrders = entries
+        .map(([key, o]) => ({ _key: key, ...o }))
+        .filter(o =>
+            String(o.table_no || '1') === target &&
+            String(o.status || 'Pending').toLowerCase() === 'pending' &&
+            o.status !== 'Served' &&
+            o.kitchen_status !== 'HandedOver'
+        );
 
-            delete window._kdsWaiterCalledSig[target];
+    if (tableOrders.length === 0) {
+        console.warn('No pending items found for table:', target);
+        return;
+    }
 
-            tableOrders.forEach(o => {
-                if (rawOrders[o.id]) rawOrders[o.id].status = 'Preparing';
+    delete window._kdsWaiterCalledSig[target];
+    const base = getKdsApiBase();
+    const headers = getKdsHeaders();
+    let failedCount = 0;
+    let lastError = '';
+
+    for (const o of tableOrders) {
+        const orderId = o.id ?? o._key;
+        try {
+            const res = await fetch(`${base}/api/orders/${encodeURIComponent(orderId)}/status`, {
+                method: 'PUT',
+                headers,
+                body: JSON.stringify({ status: 'Preparing' })
             });
-            renderKDS();
-
-            for (const o of tableOrders) {
-                await fetch(`${API_BASE_URL}/api/orders/${o.id}/status`, {
-                    method: 'PUT',
-                    headers: getKdsHeaders(),
-                    body: JSON.stringify({ status: 'Preparing' })
-                }).catch(() => {});
+            if (!res.ok) {
+                failedCount++;
+                lastError = `${res.status} ${(await res.text().catch(() => '')).slice(0, 120)}`;
+                console.error('Start cooking API failed:', lastError);
+            } else if (typeof rawOrders !== 'undefined' && rawOrders[o._key]) {
+                rawOrders[o._key].status = 'Preparing';
             }
-            if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
+        } catch (err) {
+            failedCount++;
+            lastError = err.message;
+            console.error('Start cooking network error:', err);
         }
+    }
+
+    if (failedCount > 0 && failedCount === tableOrders.length) {
+        alert(`Start Cooking update hoyni! Server response: ${lastError}`);
+        return;
+    }
+
+    if (typeof renderKDS === 'function') renderKDS();
+    refreshKdsSafe();
+}
 
         // ধাপ ২: চেকবক্সে ক্লিক করলে শুধু আইটেম Ready/Preparing হবে (কোনো অটো ওয়েটার কল যাবে না)
         async function toggleSingleItemReady(orderId, isChecked) {
-            const nextStatus = isChecked ? 'Ready' : 'Preparing';
-            if (rawOrders && rawOrders[orderId]) {
-                rawOrders[orderId].status = nextStatus;
-            }
-            renderKDS();
+    const nextStatus = isChecked ? 'Ready' : 'Preparing';
+    const base = getKdsApiBase();
+    const headers = getKdsHeaders();
 
-            await fetch(`${API_BASE_URL}/api/orders/${orderId}/status`, {
-                method: 'PUT',
-                headers: getKdsHeaders(),
-                body: JSON.stringify({ status: nextStatus })
-            }).catch(() => {});
+    if (typeof rawOrders !== 'undefined' && rawOrders) {
+        const foundKey = Object.keys(rawOrders).find(k => String(rawOrders[k]?.id ?? k) === String(orderId));
+        if (foundKey) rawOrders[foundKey].status = nextStatus;
+    }
+    if (typeof renderKDS === 'function') renderKDS();
 
-            if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
+    try {
+        const res = await fetch(`${base}/api/orders/${encodeURIComponent(orderId)}/status`, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({ status: nextStatus })
+        });
+        if (!res.ok) {
+            console.error('toggleSingleItemReady failed:', res.status, await res.text().catch(() => ''));
+            alert(`Item status update hoyni (${res.status}). Console check koro.`);
         }
+    } catch (err) {
+        console.error('toggleSingleItemReady error:', err);
+    }
+
+    refreshKdsSafe();
+}
 
         // ধাপ ৩: শেফ নিজে বাটনে ক্লিক করলে সব আইটেম Ready হবে এবং ওয়েটারকে কল যাবে
         async function markEntireTableKotReady(tableNo) {
-            const target = String(tableNo);
-            const restId = sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '';
-            const tableOrders = Object.values(rawOrders || {}).filter(o =>
-                String(o.table_no || '1') === target &&
-                o.skip_kitchen !== true &&
-                o.is_pantry !== true &&
-                String(o.station || '').toLowerCase() !== 'pantry' &&
-                o.kitchen_status !== 'HandedOver' &&
-                o.status !== 'Served'
-            );
+    const target = String(tableNo);
+    const restId = getKdsRestId();
+    const base = getKdsApiBase();
+    const headers = getKdsHeaders();
 
-            const isParcel = target.toUpperCase().startsWith('PARCEL-') ||
-                tableOrders.some(i => i.is_parcel === true || /parcel/i.test(String(i.order_type || '')));
+    const entries = Object.entries(typeof rawOrders !== 'undefined' && rawOrders ? rawOrders : {});
+    const tableOrders = entries
+        .map(([key, o]) => ({ _key: key, ...o }))
+        .filter(o =>
+            String(o.table_no || '1') === target &&
+            o.skip_kitchen !== true &&
+            o.is_pantry !== true &&
+            String(o.station || '').toLowerCase() !== 'pantry' &&
+            o.kitchen_status !== 'HandedOver' &&
+            o.status !== 'Served'
+        );
 
-            tableOrders.forEach(o => {
-                if (rawOrders[o.id]) rawOrders[o.id].status = 'Ready';
-            });
+    const isParcel = target.toUpperCase().startsWith('PARCEL-') ||
+        tableOrders.some(i => i.is_parcel === true || /parcel/i.test(String(i.order_type || '')));
 
-            window._kdsWaiterCalledSig[target] = tableOrders.map(o => o.id).sort().join(',');
-            renderKDS();
-
-            for (const o of tableOrders) {
-                if (o.status !== 'Ready') {
-                    await fetch(`${API_BASE_URL}/api/orders/${o.id}/status`, {
-                        method: 'PUT',
-                        headers: getKdsHeaders(),
-                        body: JSON.stringify({ status: 'Ready' })
-                    }).catch(() => {});
+    for (const o of tableOrders) {
+        const orderId = o.id ?? o._key;
+        if (o.status !== 'Ready') {
+            try {
+                const res = await fetch(`${base}/api/orders/${encodeURIComponent(orderId)}/status`, {
+                    method: 'PUT',
+                    headers,
+                    body: JSON.stringify({ status: 'Ready' })
+                });
+                if (res.ok && typeof rawOrders !== 'undefined' && rawOrders[o._key]) {
+                    rawOrders[o._key].status = 'Ready';
                 }
+            } catch (err) {
+                console.error('Mark ready error:', err);
             }
-
-            await fetch(`${API_BASE_URL}/api/calls`, {
-                method: 'POST',
-                headers: getKdsHeaders(),
-                body: JSON.stringify({
-                    restaurantId: restId,
-                    tableNo: target,
-                    reason: isParcel ? 'Parcel Pickup Ready' : 'Food Ready'
-                })
-            }).catch(() => {});
-
-            if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
         }
+    }
+
+    window._kdsWaiterCalledSig[target] = tableOrders.map(o => o.id ?? o._key).sort().join(',');
+
+    try {
+        await fetch(`${base}/api/calls`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                restaurantId: restId,
+                tableNo: target,
+                reason: isParcel ? 'Parcel Pickup Ready' : 'Food Ready'
+            })
+        });
+    } catch (err) {
+        console.error('Waiter call error:', err);
+    }
+
+    if (typeof renderKDS === 'function') renderKDS();
+    refreshKdsSafe();
+}
 
         function renderKDS() {
     const grid = document.getElementById('kotGrid');
@@ -996,35 +1083,74 @@ if (typeof io === 'function') {
             });
         }
 
-        function openStockModal() {
-            renderStockModalList();
-            document.getElementById('stockModal').classList.remove('hidden');
-            document.getElementById('stockModal').classList.add('flex');
+        function ensureStockSearchBox() {
+            const list = document.getElementById('stockDishesList');
+            if (!list || document.getElementById('stockSearchInput')) return;
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'mb-2.5 shrink-0';
+            wrapper.innerHTML = `
+                <input
+                    type="text"
+                    id="stockSearchInput"
+                    oninput="renderStockModalList()"
+                    placeholder="Search menu item..."
+                    class="w-full px-3.5 py-2.5 text-sm bg-white border border-outline-variant rounded-xl outline-none focus:border-primary"
+                />
+            `;
+            list.parentElement.insertBefore(wrapper, list);
         }
+
+        function openStockModal() {
+            const modal = document.getElementById('stockModal');
+            if (!modal) return;
+            ensureStockSearchBox();
+            renderStockModalList();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
         function closeStockModal() {
-            document.getElementById('stockModal').classList.add('hidden');
-            document.getElementById('stockModal').classList.remove('flex');
+            const modal = document.getElementById('stockModal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
         }
 
         function renderStockModalList() {
             const list = document.getElementById('stockDishesList');
-            if(!list) return;
+            if (!list) return;
+
+            const query = (document.getElementById('stockSearchInput')?.value || '').toLowerCase().trim();
             list.innerHTML = "";
+
+            let shownCount = 0;
             for (let k in rawMenuItems) {
                 const d = rawMenuItems[k];
+                if (!d) continue;
+
+                const name = String(d.name || '');
+                const cat = String(d.category || '');
+                if (query && !`${name} ${cat}`.toLowerCase().includes(query)) continue;
+
+                shownCount++;
                 const isAvailable = d.available !== false;
                 const row = document.createElement('div');
-                row.className = "p-3 rounded-xl bg-surface-container-low border border-surface-container-highest flex justify-between items-center";
+                row.className = "p-3 rounded-xl bg-surface-container-low border border-surface-container-highest flex justify-between items-center gap-2";
                 row.innerHTML = `
-                    <div>
-                        <h4 class="font-bold text-xs text-on-surface">${d.name}</h4>
+                    <div class="min-w-0">
+                        <h4 class="font-bold text-xs text-on-surface truncate">${name}</h4>
                         <span class="text-[11px] text-on-surface-variant">₹${d.price}</span>
                     </div>
-                    <button type="button" onclick="toggleStockFromKDS('${k}', ${isAvailable})" class="px-3 py-1.5 rounded-lg text-xs font-bold ${isAvailable ? 'bg-secondary-container/40 text-secondary border border-secondary/30' : 'bg-red-100 text-error border border-error/30'}">
+                    <button type="button" onclick="toggleStockFromKDS('${k}', ${isAvailable})" class="px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 cursor-pointer ${isAvailable ? 'bg-secondary-container/40 text-secondary border border-secondary/30' : 'bg-red-100 text-error border border-error/30'}">
                         ${isAvailable ? 'In Stock' : 'Out of Stock'}
                     </button>
                 `;
                 list.appendChild(row);
+            }
+
+            if (shownCount === 0) {
+                list.innerHTML = `<div class="text-center py-6 text-xs text-on-surface-variant">Kono item pawa jayni.</div>`;
             }
         }
 
@@ -1229,21 +1355,47 @@ window.addEventListener('beforeinstallprompt', (e) => {
     if (btn) btn.classList.remove('hidden');
 });
 
+function showInstallGuidePopup(message) {
+    let pop = document.getElementById('kdsInstallGuideModal');
+    if (!pop) {
+        pop = document.createElement('div');
+        pop.id = 'kdsInstallGuideModal';
+        pop.className = 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4';
+        pop.innerHTML = `
+            <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl space-y-3 text-center">
+                <h3 class="font-bold text-base text-gray-900">Install Kitchen App</h3>
+                <p id="kdsInstallGuideMsg" class="text-xs text-gray-600 leading-relaxed"></p>
+                <button type="button" onclick="document.getElementById('kdsInstallGuideModal').remove()" class="w-full py-2.5 bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer">
+                    OK, Bujhlam
+                </button>
+            </div>
+        `;
+        document.body.appendChild(pop);
+    }
+    const msgEl = document.getElementById('kdsInstallGuideMsg');
+    if (msgEl) msgEl.innerText = message;
+    pop.style.display = 'flex';
+}
+
 async function installKitchenPWA() {
-    if (typeof deferredKitchenPrompt !== 'undefined' && deferredKitchenPrompt) {
-        deferredKitchenPrompt.prompt();
-        const choice = await deferredKitchenPrompt.userChoice;
-        if (choice && choice.outcome === 'accepted') {
-            deferredKitchenPrompt = null;
+    if (window.deferredKitchenPrompt) {
+        try {
+            window.deferredKitchenPrompt.prompt();
+            const choice = await window.deferredKitchenPrompt.userChoice;
+            if (choice && choice.outcome === 'accepted') {
+                window.deferredKitchenPrompt = null;
+            }
+            return;
+        } catch (err) {
+            console.warn('PWA prompt error:', err);
         }
-        return;
     }
 
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
     const msg = isIOS
-        ? "App Install korte Safari-r niche 'Share' icon-e tap kore 'Add to Home Screen' select korun."
-        : "App Install korte browser-er upore dan-dike '⋮' (3-dot menu) tap kore 'Install app' ba 'Add to Home screen' click korun—Home Screen-e Kitchen App icon save hoye jabe!";
-    alert(msg);
+        ? "iPhone/iPad-e install korte Safari-r niche 'Share' icon-e tap kore 'Add to Home Screen' select koro."
+        : "Browser-er upore dan-dike '⋮' (3-dot menu) tap kore 'Install app' ba 'Add to Home screen' click koro. Home screen-e Kitchen App icon save hoye jabe!";
+    showInstallGuidePopup(msg);
 }
 
 // 2. Step 1: Chef 'Start Cooking' click korle status 'Preparing' hobe (Customer Live Status update hobe)
@@ -1315,6 +1467,18 @@ async function markReadyAndCallWaiter(tableNo, orderIds) {
 
 window.addEventListener('DOMContentLoaded', () => {
     setTimeout(initStockOutSearch, 600);
+});
+
+
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('Service worker register failed:', err.message);
+    });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    window.deferredKitchenPrompt = e;
 });
     </script>
 </body>
