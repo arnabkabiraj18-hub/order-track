@@ -8,6 +8,7 @@
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#7f1d1d">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     
     <!-- PWA Web App Manifest & Meta Tags -->
@@ -233,7 +234,7 @@
                 </button>
 
                 <select id="kdsStationFilter" onchange="renderKDS()" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/60 text-on-surface text-xs font-bold outline-none cursor-pointer">
-                    <option value="all">All Stations (সকল আইটেম)</option>
+                    <option value="all">All Stations</option>
                     <option value="main">Mains / Curry</option>
                     <option value="starter">Starters / Tandoor</option>
                     <option value="beverage">Beverages</option>
@@ -578,7 +579,8 @@ if (typeof io === 'function') {
                 myKitchenDeviceId = 'KDS_' + Math.random().toString(36).substr(2, 6);
                 localStorage.setItem('CV_KITCHEN_DEV_ID', myKitchenDeviceId);
             }
-            document.getElementById('kitchenSlotBadge').innerText = `Slot 1/${MAX_ALLOWED_KITCHEN_DEVICES}`;
+            const _el = document.getElementById('OI_SAME_ID');
+            if (_el) _el.innerText = OI_VALUE;
         }
         initKitchenGuard();
 
@@ -680,9 +682,15 @@ function refreshKdsSafe() {
 
         // ধাপ ১: 'Start Cooking' ক্লিক করলে টেবিলের Pending অর্ডারগুলো 'Preparing' হবে (Customer Live Status আপডেট হবে)
         async function startTableCooking(tableNo) {
+    window._kdsWaiterCalledSig = window._kdsWaiterCalledSig || {};
+
     const target = String(tableNo);
-    const entries = Object.entries(typeof rawOrders !== 'undefined' && rawOrders ? rawOrders : {});
-    const tableOrders = entries
+    const ordersObj = (typeof rawOrders !== 'undefined' && rawOrders && typeof rawOrders === 'object')
+        ? rawOrders
+        : {};
+
+    const tableOrders = Object.entries(ordersObj)
+        .filter(([, o]) => o && typeof o === 'object')
         .map(([key, o]) => ({ _key: key, ...o }))
         .filter(o =>
             String(o.table_no || '1') === target &&
@@ -697,8 +705,27 @@ function refreshKdsSafe() {
     }
 
     delete window._kdsWaiterCalledSig[target];
-    const base = getKdsApiBase();
-    const headers = getKdsHeaders();
+
+    const base = (typeof getKdsApiBase === 'function')
+        ? getKdsApiBase()
+        : (typeof API_BASE_URL !== 'undefined' && API_BASE_URL
+            ? String(API_BASE_URL).replace(/\/+$/, '')
+            : ((!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+                ? 'https://order-track-qibw.onrender.com'
+                : window.location.origin.replace(/\/+$/, '')));
+
+    const headers = (typeof getKdsHeaders === 'function')
+        ? getKdsHeaders()
+        : {
+            'Content-Type': 'application/json',
+            ...(sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId')
+                ? { 'x-restaurant-id': sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') }
+                : {}),
+            ...(sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token')
+                ? { 'Authorization': `Bearer ${sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token')}` }
+                : {})
+        };
+
     let failedCount = 0;
     let lastError = '';
 
@@ -714,8 +741,8 @@ function refreshKdsSafe() {
                 failedCount++;
                 lastError = `${res.status} ${(await res.text().catch(() => '')).slice(0, 120)}`;
                 console.error('Start cooking API failed:', lastError);
-            } else if (typeof rawOrders !== 'undefined' && rawOrders[o._key]) {
-                rawOrders[o._key].status = 'Preparing';
+            } else if (ordersObj[o._key]) {
+                ordersObj[o._key].status = 'Preparing';
             }
         } catch (err) {
             failedCount++;
@@ -730,7 +757,7 @@ function refreshKdsSafe() {
     }
 
     if (typeof renderKDS === 'function') renderKDS();
-    refreshKdsSafe();
+    if (typeof refreshKdsSafe === 'function') refreshKdsSafe();
 }
 
         // ধাপ ২: চেকবক্সে ক্লিক করলে শুধু আইটেম Ready/Preparing হবে (কোনো অটো ওয়েটার কল যাবে না)
