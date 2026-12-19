@@ -11,12 +11,13 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     
-    <!-- PWA Web App Manifest & Meta Tags -->
-    <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#b7122a">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/png" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <meta name="theme-color" content="#991b1b">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="OrderTrack KDS">
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -763,13 +764,42 @@ function refreshKdsSafe() {
         // ধাপ ২: চেকবক্সে ক্লিক করলে শুধু আইটেম Ready/Preparing হবে (কোনো অটো ওয়েটার কল যাবে না)
         async function toggleSingleItemReady(orderId, isChecked) {
     const nextStatus = isChecked ? 'Ready' : 'Preparing';
-    const base = getKdsApiBase();
-    const headers = getKdsHeaders();
 
-    if (typeof rawOrders !== 'undefined' && rawOrders) {
-        const foundKey = Object.keys(rawOrders).find(k => String(rawOrders[k]?.id ?? k) === String(orderId));
-        if (foundKey) rawOrders[foundKey].status = nextStatus;
+    const base = (typeof getKdsApiBase === 'function')
+        ? getKdsApiBase()
+        : (typeof API_BASE_URL !== 'undefined' && API_BASE_URL
+            ? String(API_BASE_URL).replace(/\/+$/, '')
+            : ((!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+                ? 'https://order-track-qibw.onrender.com'
+                : window.location.origin.replace(/\/+$/, '')));
+
+    const headers = (typeof getKdsHeaders === 'function')
+        ? getKdsHeaders()
+        : {
+            'Content-Type': 'application/json',
+            ...(sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId')
+                ? { 'x-restaurant-id': sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') }
+                : {}),
+            ...(sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token')
+                ? { 'Authorization': `Bearer ${sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token')}` }
+                : {})
+        };
+
+    const ordersObj = (typeof rawOrders !== 'undefined' && rawOrders && typeof rawOrders === 'object')
+        ? rawOrders
+        : {};
+    const foundKey = Object.keys(ordersObj).find(
+        k => String(ordersObj[k]?.id ?? k) === String(orderId)
+    );
+
+    if (foundKey && ordersObj[foundKey]) {
+        ordersObj[foundKey].status = nextStatus;
+        if (!isChecked && window._kdsWaiterCalledSig) {
+            const tbl = String(ordersObj[foundKey].table_no || '1');
+            delete window._kdsWaiterCalledSig[tbl];
+        }
     }
+
     if (typeof renderKDS === 'function') renderKDS();
 
     try {
@@ -780,13 +810,13 @@ function refreshKdsSafe() {
         });
         if (!res.ok) {
             console.error('toggleSingleItemReady failed:', res.status, await res.text().catch(() => ''));
-            alert(`Item status update hoyni (${res.status}). Console check koro.`);
+            alert(`Item status update hoyni (${res.status}).`);
         }
     } catch (err) {
         console.error('toggleSingleItemReady error:', err);
     }
 
-    refreshKdsSafe();
+    if (typeof refreshKdsSafe === 'function') refreshKdsSafe();
 }
 
         // ধাপ ৩: শেফ নিজে বাটনে ক্লিক করলে সব আইটেম Ready হবে এবং ওয়েটারকে কল যাবে
@@ -1020,18 +1050,6 @@ function refreshKdsSafe() {
 
         setInterval(renderKDS, 10000);
 
-        async function toggleSingleItemReady(orderId, isChecked) {
-            const newStatus = isChecked ? 'Ready' : 'Pending';
-            try {
-                await fetch(`${API_BASE_URL}/api/orders/${orderId}`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json', 'x-restaurant-id': RESTAURANT_ID },
-                    body: JSON.stringify({ status: newStatus })
-                });
-                fetchLiveOrders();
-            } catch(e) {}
-        }
-
        async function markEntireTableKotReady(t) {
     const targetTable = String(t ?? '').trim();
     const ordersToMark = [];
@@ -1192,44 +1210,6 @@ function refreshKdsSafe() {
             } catch(e) {}
         }
 
-        function initStockOutSearch() {
-    const stockModal =
-        document.getElementById('stockOutModal') ||
-        document.getElementById('stockModal') ||
-        document.querySelector('[id*="stock" i][class*="fixed"]');
-
-    if (!stockModal) return;
-
-    const listBox =
-        document.getElementById('stockOutList') ||
-        document.getElementById('stockItemsList') ||
-        stockModal.querySelector('.overflow-y-auto');
-
-    if (!listBox || document.getElementById('kdsStockSearchInput')) return;
-
-    const wrapper = document.createElement('div');
-    wrapper.className = 'sticky top-0 z-10 bg-white pb-2.5 pt-1';
-    wrapper.innerHTML = `
-        <input
-            type="text"
-            id="kdsStockSearchInput"
-            placeholder="Search menu item for stock out..."
-            class="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl outline-none focus:border-red-700"
-        />
-    `;
-
-    listBox.parentElement.insertBefore(wrapper, listBox);
-
-    const searchInput = document.getElementById('kdsStockSearchInput');
-    searchInput.addEventListener('input', (e) => {
-        const q = e.target.value.toLowerCase().trim();
-        Array.from(listBox.children).forEach(row => {
-            const text = (row.innerText || '').toLowerCase();
-            row.style.display = (!q || text.includes(q)) ? '' : 'none';
-        });
-    });
-}
-
         function logoutKitchenDevice() {
             if (confirm("Release Kitchen Screen slot?")) {
                 sessionStorage.removeItem('KITCHEN_AUTHENTICATED');
@@ -1370,18 +1350,39 @@ function refreshKdsSafe() {
         });
 
         // 1. PWA Service Worker & Install Prompt
-if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+window.deferredKitchenPrompt = window.deferredKitchenPrompt || null;
+
+function initKitchenPWA() {
+    const installBtn = document.getElementById('installKitchenAppBtn');
+    const isInstalled =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+
+    if (isInstalled && installBtn) {
+        installBtn.classList.add('hidden');
+    }
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
+            console.warn('Service worker error:', err.message);
+        });
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        window.deferredKitchenPrompt = e;
+        if (installBtn && !isInstalled) {
+            installBtn.classList.remove('hidden');
+        }
+    });
+
+    window.addEventListener('appinstalled', () => {
+        window.deferredKitchenPrompt = null;
+        if (installBtn) installBtn.classList.add('hidden');
+    });
 }
 
-let deferredKitchenPrompt = null;
-window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredKitchenPrompt = e;
-    const btn = document.getElementById('installKitchenAppBtn');
-    if (btn) btn.classList.remove('hidden');
-});
-
+initKitchenPWA();
 function showInstallGuidePopup(message) {
     let pop = document.getElementById('kdsInstallGuideModal');
     if (!pop) {
@@ -1403,7 +1404,6 @@ function showInstallGuidePopup(message) {
     if (msgEl) msgEl.innerText = message;
     pop.style.display = 'flex';
 }
-
 async function installKitchenPWA() {
     if (window.deferredKitchenPrompt) {
         try {
@@ -1411,6 +1411,8 @@ async function installKitchenPWA() {
             const choice = await window.deferredKitchenPrompt.userChoice;
             if (choice && choice.outcome === 'accepted') {
                 window.deferredKitchenPrompt = null;
+                const installBtn = document.getElementById('installKitchenAppBtn');
+                if (installBtn) installBtn.classList.add('hidden');
             }
             return;
         } catch (err) {
@@ -1420,8 +1422,8 @@ async function installKitchenPWA() {
 
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
     const msg = isIOS
-        ? "iPhone/iPad-e install korte Safari-r niche 'Share' icon-e tap kore 'Add to Home Screen' select koro."
-        : "Browser-er upore dan-dike '⋮' (3-dot menu) tap kore 'Install app' ba 'Add to Home screen' click koro. Home screen-e Kitchen App icon save hoye jabe!";
+        ? "iPhone/iPad-e Safari-r niche 'Share' icon-e tap kore 'Add to Home Screen' select korun."
+        : "Chrome-er upore dan-dike '⋮' (3-dot menu) tap kore 'Install app' ba 'Add to Home screen' click korun—Home Screen-e Kitchen KDS icon save hoye jabe!";
     showInstallGuidePopup(msg);
 }
 
@@ -1492,21 +1494,35 @@ async function markReadyAndCallWaiter(tableNo, orderIds) {
     if (typeof fetchKitchenOrders === 'function') fetchKitchenOrders();
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-    setTimeout(initStockOutSearch, 600);
-});
+function openKitchenStockOutSafe() {
+    const knownFns = [
+        window.openStockOutModal,
+        window.openStockModal,
+        window.openOutOfStockModal,
+        window.toggleStockOutModal,
+        window.openStockManager
+    ];
+    for (const fn of knownFns) {
+        if (typeof fn === 'function') {
+            fn();
+            return;
+        }
+    }
 
+    const modal =
+        document.getElementById('stockOutModal') ||
+        document.getElementById('stockModal') ||
+        document.getElementById('outOfStockModal') ||
+        document.querySelector('[id*="stock" i][class*="fixed"]');
 
-if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-        console.warn('Service worker register failed:', err.message);
-    });
+    if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        modal.style.display = 'flex';
+    } else {
+        alert('Stock Out modal ba function pawa jayni! Console (F12) check koro.');
+    }
 }
-
-window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    window.deferredKitchenPrompt = e;
-});
     </script>
 </body>
 </html>
