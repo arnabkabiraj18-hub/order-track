@@ -21,7 +21,7 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Red+Hat+Mono:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
     
     <link rel="manifest" href="./manifest.json">
@@ -64,42 +64,55 @@
     </script>
     <style>
         :root {
-            --kds-bg: #faf7f4;
-            --kds-white: #ffffff;
-            --kds-rust: #9b3a17;
-            --kds-rust-dark: #7d2d11;
-            --kds-rust-soft: #fff7f3;
-            --kds-rust-border: #efdcd3;
-            --kds-rust-pill: #fbe7df;
-            --kds-emerald: #047857;
-            --kds-emerald-dark: #065f46;
-            --kds-emerald-soft: #d9f5e6;
-            --kds-blue: #0277bd;
-            --kds-blue-soft: #ebf5fb;
-            --kds-amber-text: #b45309;
-            --kds-amber-soft: #fef3dc;
-            --kds-border: #e8dfd8;
-            --kds-divider: #f2eae4;
-            --kds-text: #1c1917;
-            --kds-muted: #6f625c;
+            /* Exact Stitch Tokens */
+            --kds-primary: #973311;
+            --kds-primary-hover: #7c280c;
+            --kds-primary-container: #b84a22;
+            --kds-secondary: #036C4F;
+            --kds-secondary-hover: #02573f;
+            --kds-secondary-container: #c3f4dd;
+            --kds-tertiary: #005C7A;
+            --kds-tertiary-soft: #e0f1f6;
+            --kds-surface: #FFF8F6;
+
+            /* Visually Matched Palette Tokens */
+            --kds-surface-lowest: #FFFFFF;
+            --kds-surface-low: #FAEBE5;
+            --kds-surface-container: #F6E4DD;
+            --kds-surface-high: #F0DCD4;
+            --kds-outline: #8A7269;
+            --kds-outline-variant: #DFC8BF;
+            --kds-divider: #EFE0D9;
+            --kds-error: #B31D1D;
+            --kds-error-soft: #FFDAD6;
+            --kds-amber-text: #9a4a06;
+            --kds-amber-soft: #fdecd2;
+            --kds-inverse-surface: #2F2420;
+            --kds-muted: #6E5B54;
+            --kds-primary-pill: #F9E0D7;
+
+            /* Fonts */
+            --font-display: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, sans-serif;
+            --font-body: 'Instrument Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+            --font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, monospace;
         }
 
         html, body {
-            background-color: var(--kds-bg) !important;
-            color: var(--kds-text) !important;
-            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif !important;
+            background-color: var(--kds-surface) !important;
+            color: var(--kds-inverse-surface) !important;
+            font-family: var(--font-body) !important;
             -webkit-font-smoothing: antialiased;
             margin: 0;
         }
 
-        /* Header, Font & Control overrides (prevents old bg-surface bleed) */
+        /* Sticky Header */
         .kds-header {
             position: sticky;
             top: 0;
             z-index: 40;
-            background-color: #ffffff !important;
-            border-bottom: 1px solid #ece3dc !important;
-            box-shadow: 0 1px 4px rgba(28, 25, 23, 0.03);
+            background-color: var(--kds-surface-lowest) !important;
+            border-bottom: 1px solid var(--kds-outline-variant) !important;
+            box-shadow: 0 1px 4px rgba(47, 36, 32, 0.04);
         }
 
         .kds-header-inner {
@@ -116,21 +129,21 @@
             width: 38px;
             height: 38px;
             border-radius: 11px;
-            background-color: var(--kds-rust) !important;
-            color: #ffffff !important;
+            background-color: var(--kds-primary) !important;
+            color: #FFFFFF !important;
             display: flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
-            box-shadow: 0 2px 6px rgba(155, 58, 23, 0.22);
+            box-shadow: 0 2px 6px rgba(151, 51, 17, 0.24);
         }
 
         .kds-brand-title {
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-family: var(--font-display) !important;
             font-weight: 700 !important;
             font-size: 14.5px !important;
             line-height: 1.15 !important;
-            color: var(--kds-text) !important;
+            color: var(--kds-inverse-surface) !important;
             letter-spacing: -0.02em;
             white-space: nowrap;
             overflow: hidden;
@@ -139,11 +152,11 @@
         }
 
         .kds-brand-sub {
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-family: var(--font-body) !important;
             font-weight: 600 !important;
             font-size: 10.5px !important;
             line-height: 1.2 !important;
-            color: var(--kds-emerald) !important;
+            color: var(--kds-secondary) !important;
             display: flex;
             align-items: center;
             gap: 5px;
@@ -155,17 +168,17 @@
             width: 6px;
             height: 6px;
             border-radius: 9999px;
-            background-color: #10b981;
+            background-color: var(--kds-secondary);
             flex-shrink: 0;
         }
 
         .kds-install-btn {
-            background-color: var(--kds-emerald) !important;
-            color: #ffffff !important;
+            background-color: var(--kds-secondary) !important;
+            color: #FFFFFF !important;
             border: none !important;
             border-radius: 9999px !important;
             padding: 6px 10px !important;
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-family: var(--font-display) !important;
             font-size: 10.5px !important;
             font-weight: 700 !important;
             line-height: 1 !important;
@@ -174,18 +187,18 @@
             gap: 4px;
             white-space: nowrap;
             cursor: pointer;
-            box-shadow: 0 2px 6px rgba(4, 120, 87, 0.2);
+            box-shadow: 0 2px 6px rgba(3, 108, 79, 0.22);
             transition: transform 0.12s ease, background-color 0.15s ease;
         }
         .kds-install-btn:active { transform: scale(0.96); }
-        .kds-install-btn:hover { background-color: var(--kds-emerald-dark) !important; }
+        .kds-install-btn:hover { background-color: var(--kds-secondary-hover) !important; }
 
         .kds-slot-pill {
-            background-color: var(--kds-emerald-soft) !important;
-            color: var(--kds-emerald-dark) !important;
+            background-color: var(--kds-secondary-container) !important;
+            color: #024a36 !important;
             border-radius: 9999px !important;
-            padding: 6px 8px !important;
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            padding: 6px 9px !important;
+            font-family: var(--font-mono) !important;
             font-size: 10px !important;
             font-weight: 700 !important;
             line-height: 1 !important;
@@ -197,22 +210,23 @@
             width: 32px;
             height: 32px;
             border-radius: 10px !important;
-            background-color: #ffffff !important;
-            border: 1px solid var(--kds-border) !important;
-            color: #44403c !important;
+            background-color: var(--kds-surface-lowest) !important;
+            border: 1px solid var(--kds-outline-variant) !important;
+            color: var(--kds-outline) !important;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
             cursor: pointer;
-            transition: background-color 0.15s ease;
+            transition: background-color 0.15s ease, color 0.15s ease;
         }
         .kds-logout-btn:hover {
-            background-color: #fbeee9 !important;
-            color: var(--kds-rust) !important;
+            background-color: var(--kds-primary-pill) !important;
+            color: var(--kds-primary) !important;
+            border-color: var(--kds-primary) !important;
         }
 
-        /* Sub-header Filter Bar */
+        /* Filter Bar */
         .kds-filter-wrap {
             max-width: 1280px;
             margin: 0 auto;
@@ -229,14 +243,14 @@
         .kds-filter-select {
             width: 100%;
             height: 42px !important;
-            background-color: #ffffff !important;
-            border: 1px solid var(--kds-border) !important;
+            background-color: var(--kds-surface-lowest) !important;
+            border: 1px solid var(--kds-outline-variant) !important;
             border-radius: 12px !important;
-            color: var(--kds-text) !important;
-            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            color: var(--kds-inverse-surface) !important;
+            font-family: var(--font-body) !important;
             font-size: 12.5px !important;
             font-weight: 600 !important;
-            box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04) !important;
+            box-shadow: 0 1px 3px rgba(47, 36, 32, 0.04) !important;
             outline: none !important;
             cursor: pointer;
         }
@@ -253,43 +267,43 @@
             appearance: none !important;
             -webkit-appearance: none !important;
             padding: 0 34px 0 14px !important;
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2344403c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%232F2420' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
             background-repeat: no-repeat !important;
             background-position: right 10px center !important;
             background-size: 16px 16px !important;
         }
 
         .kds-filter-select:focus {
-            border-color: var(--kds-rust) !important;
-            box-shadow: 0 0 0 2px rgba(155, 58, 23, 0.12) !important;
+            border-color: var(--kds-primary) !important;
+            box-shadow: 0 0 0 2px rgba(151, 51, 17, 0.14) !important;
         }
 
-        /* Summary Box */
+        /* Summary Card */
         .kds-summary-card {
-            background-color: var(--kds-rust-soft) !important;
-            border: 1px solid var(--kds-rust-border) !important;
+            background-color: var(--kds-surface-low) !important;
+            border: 1px solid var(--kds-outline-variant) !important;
             border-radius: 16px !important;
             padding: 13px 14px !important;
-            box-shadow: 0 1px 4px rgba(155, 58, 23, 0.04) !important;
+            box-shadow: 0 1px 4px rgba(151, 51, 17, 0.05) !important;
         }
 
         .kds-summary-title {
-            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-family: var(--font-display) !important;
             font-size: 11px !important;
             font-weight: 700 !important;
             letter-spacing: 0.02em;
             line-height: 1.35 !important;
-            color: #3f3430 !important;
+            color: var(--kds-inverse-surface) !important;
             text-transform: uppercase;
         }
 
         .kds-active-pill {
-            background-color: var(--kds-rust-pill) !important;
-            color: var(--kds-rust) !important;
+            background-color: var(--kds-primary-pill) !important;
+            color: var(--kds-primary) !important;
             border-radius: 9999px !important;
             padding: 5px 10px !important;
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
-            font-size: 10.5px !important;
+            font-family: var(--font-mono) !important;
+            font-size: 10px !important;
             font-weight: 700 !important;
             line-height: 1 !important;
             white-space: nowrap;
@@ -301,20 +315,20 @@
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            background-color: #ffffff !important;
-            border: 1px solid #ebd9d0 !important;
+            background-color: var(--kds-surface-lowest) !important;
+            border: 1px solid var(--kds-outline-variant) !important;
             border-radius: 9999px !important;
             padding: 4px 11px 4px 4px !important;
-            box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
+            box-shadow: 0 1px 2px rgba(47, 36, 32, 0.03);
         }
 
         .kds-chip-count {
             width: 21px;
             height: 21px;
             border-radius: 9999px;
-            background-color: var(--kds-rust) !important;
-            color: #ffffff !important;
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            background-color: var(--kds-primary) !important;
+            color: #FFFFFF !important;
+            font-family: var(--font-mono) !important;
             font-size: 10.5px !important;
             font-weight: 700 !important;
             display: inline-flex;
@@ -324,10 +338,10 @@
         }
 
         .kds-chip-name {
-            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-family: var(--font-body) !important;
             font-size: 11.5px !important;
             font-weight: 600 !important;
-            color: #292524 !important;
+            color: var(--kds-inverse-surface) !important;
             white-space: nowrap;
         }
 
@@ -339,11 +353,11 @@
         }
 
         .kds-ticket-card {
-            background-color: #ffffff !important;
-            border: 1px solid var(--kds-border) !important;
+            background-color: var(--kds-surface-lowest) !important;
+            border: 1px solid var(--kds-outline-variant) !important;
             border-radius: 18px !important;
             padding: 16px !important;
-            box-shadow: 0 2px 10px rgba(28, 25, 23, 0.04) !important;
+            box-shadow: 0 2px 10px rgba(47, 36, 32, 0.05) !important;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
@@ -351,23 +365,23 @@
         }
 
         .kds-ticket-overdue {
-            border-color: #fca5a5 !important;
+            border-color: var(--kds-error) !important;
             border-width: 1.5px !important;
         }
 
         .kds-table-title {
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-family: var(--font-display) !important;
             font-weight: 800 !important;
             font-size: 20px !important;
             line-height: 1.15 !important;
             letter-spacing: -0.025em;
-            color: var(--kds-text) !important;
+            color: var(--kds-inverse-surface) !important;
             margin: 0;
         }
 
         .kds-table-meta {
-            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
-            font-size: 12px !important;
+            font-family: var(--font-mono) !important;
+            font-size: 11px !important;
             font-weight: 500 !important;
             color: var(--kds-muted) !important;
             display: flex;
@@ -387,29 +401,30 @@
         }
 
         .kds-item-name {
-            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-family: var(--font-body) !important;
             font-size: 14.5px !important;
             font-weight: 500 !important;
             line-height: 1.35 !important;
-            color: var(--kds-text) !important;
+            color: var(--kds-inverse-surface) !important;
             margin: 0;
         }
 
         .kds-item-qty {
+            font-family: var(--font-mono) !important;
             font-weight: 700 !important;
-            color: var(--kds-rust) !important;
-            margin-right: 4px;
+            color: var(--kds-primary) !important;
+            margin-right: 5px;
         }
 
         .kds-item-done .kds-item-name {
             text-decoration: line-through;
-            color: #78716c !important;
+            color: var(--kds-outline) !important;
         }
         .kds-item-done .kds-item-qty {
-            color: #78716c !important;
+            color: var(--kds-outline) !important;
         }
 
-        /* Custom Emerald Checkbox (overrides Tailwind Forms plugin blue!) */
+        /* Custom Secondary (#036C4F) Checkbox */
         .kds-checkbox {
             appearance: none !important;
             -webkit-appearance: none !important;
@@ -417,8 +432,8 @@
             height: 21px !important;
             min-width: 21px !important;
             border-radius: 6px !important;
-            border: 1.5px solid #d1c4bc !important;
-            background-color: #ffffff !important;
+            border: 1.5px solid var(--kds-outline-variant) !important;
+            background-color: var(--kds-surface-lowest) !important;
             cursor: pointer;
             margin: 1px 0 0 0 !important;
             flex-shrink: 0;
@@ -427,9 +442,9 @@
         }
 
         .kds-checkbox:checked {
-            background-color: var(--kds-emerald) !important;
-            border-color: var(--kds-emerald) !important;
-            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M3.5 8.5L6.5 11.5L12.5 4.5' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+            background-color: var(--kds-secondary) !important;
+            border-color: var(--kds-secondary) !important;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M3.5 8.5L6.5 11.5L12.5 4.5' stroke='%23FFFFFF' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
             background-repeat: no-repeat !important;
             background-position: center !important;
             background-size: 13px 13px !important;
@@ -437,17 +452,17 @@
 
         .kds-checkbox:focus {
             outline: none !important;
-            box-shadow: 0 0 0 2px rgba(4, 120, 87, 0.2) !important;
+            box-shadow: 0 0 0 2px rgba(3, 108, 79, 0.22) !important;
         }
 
-        /* Status Badges */
+        /* Top & Item Status Badges */
         .kds-top-badge {
             display: inline-flex;
             align-items: center;
             gap: 4px;
             border-radius: 9999px;
             padding: 5px 10px;
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-family: var(--font-display) !important;
             font-size: 10.5px !important;
             font-weight: 700 !important;
             line-height: 1;
@@ -455,19 +470,19 @@
             flex-shrink: 0;
         }
 
-        .kds-badge-blue-solid { background-color: var(--kds-blue) !important; color: #ffffff !important; }
-        .kds-badge-rust-soft  { background-color: var(--kds-rust-pill) !important; color: var(--kds-rust) !important; }
+        .kds-badge-blue-solid { background-color: var(--kds-tertiary) !important; color: #FFFFFF !important; }
+        .kds-badge-rust-soft  { background-color: var(--kds-primary-pill) !important; color: var(--kds-primary) !important; font-family: var(--font-mono) !important; }
         .kds-badge-amber-soft { background-color: var(--kds-amber-soft) !important; color: var(--kds-amber-text) !important; }
-        .kds-badge-green-soft { background-color: var(--kds-emerald-soft) !important; color: var(--kds-emerald-dark) !important; }
-        .kds-badge-red-solid  { background-color: #dc2626 !important; color: #ffffff !important; }
-        .kds-badge-red-soft   { background-color: #fee2e2 !important; color: #b91c1c !important; }
+        .kds-badge-green-soft { background-color: var(--kds-secondary-container) !important; color: #024a36 !important; }
+        .kds-badge-red-solid  { background-color: var(--kds-error) !important; color: #FFFFFF !important; font-family: var(--font-mono) !important; }
+        .kds-badge-red-soft   { background-color: var(--kds-error-soft) !important; color: var(--kds-error) !important; }
 
         .kds-item-badge {
             display: inline-flex;
             align-items: center;
             border-radius: 9999px;
             padding: 4px 10px;
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-family: var(--font-display) !important;
             font-size: 10.5px !important;
             font-weight: 600 !important;
             line-height: 1;
@@ -475,10 +490,10 @@
             flex-shrink: 0;
         }
 
-        .kds-item-new     { background-color: var(--kds-blue-soft) !important; color: var(--kds-blue) !important; }
-        .kds-item-cooking { background-color: var(--kds-amber-soft) !important; color: var(--kds-amber-text) !important; }
-        .kds-item-ready   { background-color: var(--kds-emerald-soft) !important; color: var(--kds-emerald) !important; }
-        .kds-item-called  { background-color: #c7f0da !important; color: var(--kds-emerald-dark) !important; }
+        .kds-item-new     { background-color: var(--kds-tertiary-soft) !important; color: var(--kds-tertiary) !important; }
+        .kds-item-cooking { background-color: var(--kds-primary-pill) !important; color: var(--kds-primary) !important; }
+        .kds-item-ready   { background-color: var(--kds-secondary-container) !important; color: var(--kds-secondary) !important; }
+        .kds-item-called  { background-color: var(--kds-secondary) !important; color: #FFFFFF !important; }
 
         /* Action Buttons */
         .kds-action-btn {
@@ -487,7 +502,7 @@
             border: none !important;
             border-radius: 12px !important;
             padding: 12px 16px;
-            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-family: var(--font-display) !important;
             font-size: 13.5px !important;
             font-weight: 700 !important;
             display: flex;
@@ -499,12 +514,12 @@
         }
         .kds-action-btn:active { transform: scale(0.985); }
 
-        .kds-btn-rust     { background-color: var(--kds-rust) !important; color: #ffffff !important; box-shadow: 0 3px 10px rgba(155, 58, 23, 0.22); }
-        .kds-btn-rust:hover { background-color: var(--kds-rust-dark) !important; }
-        .kds-btn-emerald  { background-color: var(--kds-emerald) !important; color: #ffffff !important; box-shadow: 0 3px 10px rgba(4, 120, 87, 0.22); }
-        .kds-btn-emerald:hover { background-color: var(--kds-emerald-dark) !important; }
-        .kds-btn-amber    { background-color: #d97706 !important; color: #ffffff !important; }
-        .kds-btn-disabled { background-color: #e9e2dc !important; color: #6f625c !important; }
+        .kds-btn-rust     { background-color: var(--kds-primary) !important; color: #FFFFFF !important; box-shadow: 0 3px 10px rgba(151, 51, 17, 0.24); }
+        .kds-btn-rust:hover { background-color: var(--kds-primary-hover) !important; }
+        .kds-btn-emerald  { background-color: var(--kds-secondary) !important; color: #FFFFFF !important; box-shadow: 0 3px 10px rgba(3, 108, 79, 0.24); }
+        .kds-btn-emerald:hover { background-color: var(--kds-secondary-hover) !important; }
+        .kds-btn-amber    { background-color: var(--kds-primary-container) !important; color: #FFFFFF !important; }
+        .kds-btn-disabled { background-color: var(--kds-surface-high) !important; color: var(--kds-outline) !important; }
 
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
