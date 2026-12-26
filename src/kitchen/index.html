@@ -21,7 +21,7 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
     
     <link rel="manifest" href="./manifest.json">
@@ -63,46 +63,461 @@
         }
     </script>
     <style>
-        .material-symbols-outlined { 
-            font-family: 'Material Symbols Outlined' !important; 
-            font-size: 20px; 
-            line-height: 1; 
-            display: inline-block; 
-            vertical-align: middle;
-        }
-        .icon-fill { font-variation-settings: 'FILL' 1 !important; }
-        .hide-scrollbar::-webkit-scrollbar,
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-        .hide-scrollbar,
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-        @keyframes softGlow {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(183, 18, 42, 0); }
-            50% { box-shadow: 0 0 0 6px rgba(183, 18, 42, 0.18); }
-        }
-        .ticket-glow { animation: softGlow 2s infinite ease-in-out; }
-
-        body {
-            background-color: #faf7f5 !important;
-            color: #1c1917;
+        :root {
+            --kds-bg: #faf7f4;
+            --kds-white: #ffffff;
+            --kds-rust: #9b3a17;
+            --kds-rust-dark: #7d2d11;
+            --kds-rust-soft: #fff7f3;
+            --kds-rust-border: #efdcd3;
+            --kds-rust-pill: #fbe7df;
+            --kds-emerald: #047857;
+            --kds-emerald-dark: #065f46;
+            --kds-emerald-soft: #d9f5e6;
+            --kds-blue: #0277bd;
+            --kds-blue-soft: #ebf5fb;
+            --kds-amber-text: #b45309;
+            --kds-amber-soft: #fef3dc;
+            --kds-border: #e8dfd8;
+            --kds-divider: #f2eae4;
+            --kds-text: #1c1917;
+            --kds-muted: #6f625c;
         }
 
+        html, body {
+            background-color: var(--kds-bg) !important;
+            color: var(--kds-text) !important;
+            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif !important;
+            -webkit-font-smoothing: antialiased;
+            margin: 0;
+        }
+
+        /* Header, Font & Control overrides (prevents old bg-surface bleed) */
+        .kds-header {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background-color: #ffffff !important;
+            border-bottom: 1px solid #ece3dc !important;
+            box-shadow: 0 1px 4px rgba(28, 25, 23, 0.03);
+        }
+
+        .kds-header-inner {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .kds-logo-box {
+            width: 38px;
+            height: 38px;
+            border-radius: 11px;
+            background-color: var(--kds-rust) !important;
+            color: #ffffff !important;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            box-shadow: 0 2px 6px rgba(155, 58, 23, 0.22);
+        }
+
+        .kds-brand-title {
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-weight: 700 !important;
+            font-size: 14.5px !important;
+            line-height: 1.15 !important;
+            color: var(--kds-text) !important;
+            letter-spacing: -0.02em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin: 0;
+        }
+
+        .kds-brand-sub {
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-weight: 600 !important;
+            font-size: 10.5px !important;
+            line-height: 1.2 !important;
+            color: var(--kds-emerald) !important;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin: 2px 0 0;
+            white-space: nowrap;
+        }
+
+        .kds-live-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 9999px;
+            background-color: #10b981;
+            flex-shrink: 0;
+        }
+
+        .kds-install-btn {
+            background-color: var(--kds-emerald) !important;
+            color: #ffffff !important;
+            border: none !important;
+            border-radius: 9999px !important;
+            padding: 6px 10px !important;
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            line-height: 1 !important;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(4, 120, 87, 0.2);
+            transition: transform 0.12s ease, background-color 0.15s ease;
+        }
+        .kds-install-btn:active { transform: scale(0.96); }
+        .kds-install-btn:hover { background-color: var(--kds-emerald-dark) !important; }
+
+        .kds-slot-pill {
+            background-color: var(--kds-emerald-soft) !important;
+            color: var(--kds-emerald-dark) !important;
+            border-radius: 9999px !important;
+            padding: 6px 8px !important;
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-size: 10px !important;
+            font-weight: 700 !important;
+            line-height: 1 !important;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .kds-logout-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 10px !important;
+            background-color: #ffffff !important;
+            border: 1px solid var(--kds-border) !important;
+            color: #44403c !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .kds-logout-btn:hover {
+            background-color: #fbeee9 !important;
+            color: var(--kds-rust) !important;
+        }
+
+        /* Sub-header Filter Bar */
+        .kds-filter-wrap {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 12px 12px 0;
+        }
+
+        .kds-filter-bar {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .kds-filter-btn,
+        .kds-filter-select {
+            width: 100%;
+            height: 42px !important;
+            background-color: #ffffff !important;
+            border: 1px solid var(--kds-border) !important;
+            border-radius: 12px !important;
+            color: var(--kds-text) !important;
+            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-size: 12.5px !important;
+            font-weight: 600 !important;
+            box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04) !important;
+            outline: none !important;
+            cursor: pointer;
+        }
+
+        .kds-filter-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 0 12px !important;
+        }
+
+        .kds-filter-select {
+            appearance: none !important;
+            -webkit-appearance: none !important;
+            padding: 0 34px 0 14px !important;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2344403c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+            background-repeat: no-repeat !important;
+            background-position: right 10px center !important;
+            background-size: 16px 16px !important;
+        }
+
+        .kds-filter-select:focus {
+            border-color: var(--kds-rust) !important;
+            box-shadow: 0 0 0 2px rgba(155, 58, 23, 0.12) !important;
+        }
+
+        /* Summary Box */
+        .kds-summary-card {
+            background-color: var(--kds-rust-soft) !important;
+            border: 1px solid var(--kds-rust-border) !important;
+            border-radius: 16px !important;
+            padding: 13px 14px !important;
+            box-shadow: 0 1px 4px rgba(155, 58, 23, 0.04) !important;
+        }
+
+        .kds-summary-title {
+            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-size: 11px !important;
+            font-weight: 700 !important;
+            letter-spacing: 0.02em;
+            line-height: 1.35 !important;
+            color: #3f3430 !important;
+            text-transform: uppercase;
+        }
+
+        .kds-active-pill {
+            background-color: var(--kds-rust-pill) !important;
+            color: var(--kds-rust) !important;
+            border-radius: 9999px !important;
+            padding: 5px 10px !important;
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            line-height: 1 !important;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .kds-summary-chip {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background-color: #ffffff !important;
+            border: 1px solid #ebd9d0 !important;
+            border-radius: 9999px !important;
+            padding: 4px 11px 4px 4px !important;
+            box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
+        }
+
+        .kds-chip-count {
+            width: 21px;
+            height: 21px;
+            border-radius: 9999px;
+            background-color: var(--kds-rust) !important;
+            color: #ffffff !important;
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .kds-chip-name {
+            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-size: 11.5px !important;
+            font-weight: 600 !important;
+            color: #292524 !important;
+            white-space: nowrap;
+        }
+
+        /* Ticket Grid & Card */
         #kotGrid {
             display: grid;
             grid-template-columns: 1fr;
             gap: 14px;
         }
+
+        .kds-ticket-card {
+            background-color: #ffffff !important;
+            border: 1px solid var(--kds-border) !important;
+            border-radius: 18px !important;
+            padding: 16px !important;
+            box-shadow: 0 2px 10px rgba(28, 25, 23, 0.04) !important;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .kds-ticket-overdue {
+            border-color: #fca5a5 !important;
+            border-width: 1.5px !important;
+        }
+
+        .kds-table-title {
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-weight: 800 !important;
+            font-size: 20px !important;
+            line-height: 1.15 !important;
+            letter-spacing: -0.025em;
+            color: var(--kds-text) !important;
+            margin: 0;
+        }
+
+        .kds-table-meta {
+            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-size: 12px !important;
+            font-weight: 500 !important;
+            color: var(--kds-muted) !important;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-top: 5px;
+        }
+
+        .kds-item-row {
+            padding: 12px 0;
+            border-bottom: 1px solid var(--kds-divider);
+            list-style: none;
+        }
+        .kds-item-row:last-child {
+            border-bottom: none;
+            padding-bottom: 6px;
+        }
+
+        .kds-item-name {
+            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-size: 14.5px !important;
+            font-weight: 500 !important;
+            line-height: 1.35 !important;
+            color: var(--kds-text) !important;
+            margin: 0;
+        }
+
+        .kds-item-qty {
+            font-weight: 700 !important;
+            color: var(--kds-rust) !important;
+            margin-right: 4px;
+        }
+
+        .kds-item-done .kds-item-name {
+            text-decoration: line-through;
+            color: #78716c !important;
+        }
+        .kds-item-done .kds-item-qty {
+            color: #78716c !important;
+        }
+
+        /* Custom Emerald Checkbox (overrides Tailwind Forms plugin blue!) */
+        .kds-checkbox {
+            appearance: none !important;
+            -webkit-appearance: none !important;
+            width: 21px !important;
+            height: 21px !important;
+            min-width: 21px !important;
+            border-radius: 6px !important;
+            border: 1.5px solid #d1c4bc !important;
+            background-color: #ffffff !important;
+            cursor: pointer;
+            margin: 1px 0 0 0 !important;
+            flex-shrink: 0;
+            background-image: none !important;
+            transition: background-color 0.14s ease, border-color 0.14s ease;
+        }
+
+        .kds-checkbox:checked {
+            background-color: var(--kds-emerald) !important;
+            border-color: var(--kds-emerald) !important;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M3.5 8.5L6.5 11.5L12.5 4.5' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+            background-repeat: no-repeat !important;
+            background-position: center !important;
+            background-size: 13px 13px !important;
+        }
+
+        .kds-checkbox:focus {
+            outline: none !important;
+            box-shadow: 0 0 0 2px rgba(4, 120, 87, 0.2) !important;
+        }
+
+        /* Status Badges */
+        .kds-top-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            border-radius: 9999px;
+            padding: 5px 10px;
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            line-height: 1;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .kds-badge-blue-solid { background-color: var(--kds-blue) !important; color: #ffffff !important; }
+        .kds-badge-rust-soft  { background-color: var(--kds-rust-pill) !important; color: var(--kds-rust) !important; }
+        .kds-badge-amber-soft { background-color: var(--kds-amber-soft) !important; color: var(--kds-amber-text) !important; }
+        .kds-badge-green-soft { background-color: var(--kds-emerald-soft) !important; color: var(--kds-emerald-dark) !important; }
+        .kds-badge-red-solid  { background-color: #dc2626 !important; color: #ffffff !important; }
+        .kds-badge-red-soft   { background-color: #fee2e2 !important; color: #b91c1c !important; }
+
+        .kds-item-badge {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 9999px;
+            padding: 4px 10px;
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-size: 10.5px !important;
+            font-weight: 600 !important;
+            line-height: 1;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .kds-item-new     { background-color: var(--kds-blue-soft) !important; color: var(--kds-blue) !important; }
+        .kds-item-cooking { background-color: var(--kds-amber-soft) !important; color: var(--kds-amber-text) !important; }
+        .kds-item-ready   { background-color: var(--kds-emerald-soft) !important; color: var(--kds-emerald) !important; }
+        .kds-item-called  { background-color: #c7f0da !important; color: var(--kds-emerald-dark) !important; }
+
+        /* Action Buttons */
+        .kds-action-btn {
+            width: 100%;
+            min-height: 46px;
+            border: none !important;
+            border-radius: 12px !important;
+            padding: 12px 16px;
+            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+            font-size: 13.5px !important;
+            font-weight: 700 !important;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: transform 0.12s ease, background-color 0.15s ease;
+        }
+        .kds-action-btn:active { transform: scale(0.985); }
+
+        .kds-btn-rust     { background-color: var(--kds-rust) !important; color: #ffffff !important; box-shadow: 0 3px 10px rgba(155, 58, 23, 0.22); }
+        .kds-btn-rust:hover { background-color: var(--kds-rust-dark) !important; }
+        .kds-btn-emerald  { background-color: var(--kds-emerald) !important; color: #ffffff !important; box-shadow: 0 3px 10px rgba(4, 120, 87, 0.22); }
+        .kds-btn-emerald:hover { background-color: var(--kds-emerald-dark) !important; }
+        .kds-btn-amber    { background-color: #d97706 !important; color: #ffffff !important; }
+        .kds-btn-disabled { background-color: #e9e2dc !important; color: #6f625c !important; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
         @media (min-width: 640px) {
-            #kotGrid {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 16px;
-            }
+            .kds-header-inner { padding: 11px 20px; }
+            .kds-filter-wrap { padding: 14px 20px 0; }
+            .kds-filter-bar { display: flex; align-items: center; }
+            .kds-filter-btn, .kds-filter-select { width: auto; min-width: 170px; }
+            #kotGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
         }
         @media (min-width: 1100px) {
-            #kotGrid {
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-                gap: 18px;
-            }
+            #kotGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
         }
     </style>
 
@@ -144,64 +559,44 @@
         
         <!-- TOP APP BAR -->
         <!-- Top Sticky App Header (Single Line on Mobile + Tablet) -->
-    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#ece4de]">
-        <div class="max-w-7xl mx-auto px-3 py-2.5 sm:px-5 flex items-center justify-between gap-2">
-            <!-- Left: Logo + Title + Live Dot -->
-            <div class="flex items-center gap-2 min-w-0 flex-1">
-                <div class="w-9 h-9 rounded-xl bg-[#9a3412] text-white flex items-center justify-center shrink-0 shadow-sm">
-                    <span class="material-symbols-outlined text-[20px] leading-none">soup_kitchen</span>
+    <header class="kds-header">
+        <div class="kds-header-inner">
+            <div style="display:flex; align-items:center; gap:9px; min-width:0; flex:1;">
+                <div class="kds-logo-box">
+                    <span class="material-symbols-outlined" style="font-size:20px; line-height:1;">soup_kitchen</span>
                 </div>
-                <div class="min-w-0 flex-1">
-                    <h1 class="font-display font-bold text-[14px] sm:text-base text-[#1c1917] leading-tight truncate">
-                        Kitchen Display
-                    </h1>
-                    <p class="flex items-center gap-1 text-[10px] font-semibold text-[#047857] leading-tight mt-0.5 truncate">
-                        <span class="w-1.5 h-1.5 rounded-full bg-[#10b981] shrink-0"></span>
+                <div style="min-width:0; flex:1;">
+                    <h1 class="kds-brand-title">Kitchen Display</h1>
+                    <p class="kds-brand-sub">
+                        <span class="kds-live-dot"></span>
                         <span>Live Kitchen</span>
                     </p>
                 </div>
             </div>
 
-            <!-- Right: Install Pill + Slot Pill + Logout -->
-            <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button"
-                        id="installKitchenAppBtn"
-                        onclick="installKitchenPWA()"
-                        class="px-2.5 py-1.5 rounded-full bg-[#047857] hover:bg-[#065f46] text-white text-[11px] font-bold flex items-center gap-1 shadow-sm active:scale-95 transition-all cursor-pointer">
-                    <span class="material-symbols-outlined text-[14px] leading-none">download</span>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                <button type="button" id="installKitchenAppBtn" onclick="installKitchenPWA()" class="kds-install-btn">
+                    <span class="material-symbols-outlined" style="font-size:13px; line-height:1;">download</span>
                     <span>Install App</span>
                 </button>
 
-                <span id="kdsSlotBadge"
-                      class="px-2 py-1 rounded-full bg-[#dcfce7] text-[#15803d] text-[10px] font-bold whitespace-nowrap">
-                    Slot 1/4
-                </span>
+                <span id="kdsSlotBadge" class="kds-slot-pill">Slot 1/4</span>
 
-                <!-- Logout: Tomar original logout onclick thakle seta ekhane bosao -->
-                <button type="button"
-                        onclick="if(typeof logoutKitchen==='function')logoutKitchen();"
-                        title="Logout"
-                        class="w-8 h-8 rounded-lg bg-[#f4efeb] hover:bg-[#fcebe6] text-[#57534e] hover:text-[#9a3412] flex items-center justify-center transition-colors cursor-pointer">
-                    <span class="material-symbols-outlined text-[17px] leading-none">logout</span>
+                <button type="button" onclick="if(typeof logoutKitchen==='function')logoutKitchen();" title="Logout" class="kds-logout-btn">
+                    <span class="material-symbols-outlined" style="font-size:17px; line-height:1;">logout</span>
                 </button>
             </div>
         </div>
     </header>
 
-    <!-- Sub-Header Filter Bar (Out of Stock + Station Dropdown) -->
-    <div class="max-w-7xl mx-auto px-3 pt-3 sm:px-5">
-        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2.5">
-            <!-- Out of Stock: Tomar original onclick naam-ta ekhane bosao -->
-            <button type="button"
-                    onclick="openStockOutModal()"
-                    class="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-white border border-[#e7dfd8] hover:border-[#d6cbc2] text-[#1c1917] text-[12px] font-bold flex items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] active:scale-[0.98] transition-all cursor-pointer">
-                <span class="material-symbols-outlined text-[16px] text-[#9a3412] leading-none">block</span>
+    <div class="kds-filter-wrap">
+        <div class="kds-filter-bar">
+            <button type="button" onclick="triggerKitchenStockManager()" class="kds-filter-btn">
+                <span class="material-symbols-outlined" style="font-size:16px; color:#9b3a17; line-height:1;">block</span>
                 <span id="stockOutBtnLabel">Out of Stock</span>
             </button>
 
-            <select id="kdsStationFilter"
-                    onchange="renderKDS()"
-                    class="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-white border border-[#e7dfd8] text-[#1c1917] text-[12px] font-bold outline-none focus:border-[#9a3412] shadow-[0_1px_2px_rgba(0,0,0,0.03)] cursor-pointer">
+            <select id="kdsStationFilter" onchange="renderKDS()" class="kds-filter-select">
                 <option value="all">All Stations</option>
                 <option value="main">Mains / Curry</option>
                 <option value="starter">Starters / Tandoor</option>
@@ -934,7 +1329,7 @@ function saveCalledItemsMap(map) {
     const tables = Object.keys(grps);
     if (tables.length === 0) {
         grid.innerHTML = `
-            <div class="col-span-full bg-white rounded-2xl p-10 text-center text-xs text-[#78716c] font-medium border border-[#ebe2db]">
+            <div class="kds-ticket-card" style="grid-column:1 / -1; text-align:center; padding:36px 20px; font-size:13px; color:#78716c; font-weight:500;">
                 No active cooking tickets in kitchen.
             </div>
         `;
@@ -942,7 +1337,7 @@ function saveCalledItemsMap(map) {
     }
 
     const now = Date.now();
-    const calledMap = getCalledItemsMap();
+    const calledMap = (typeof getCalledItemsMap === 'function') ? getCalledItemsMap() : {};
     tables.sort((a, b) => new Date(grps[a][0].created_at || now).getTime() - new Date(grps[b][0].created_at || now).getTime());
 
     tables.forEach(t => {
@@ -973,108 +1368,80 @@ function saveCalledItemsMap(map) {
         const customerMeta = items[0].customer_name || (isTakeawayParcel ? 'Takeaway' : '');
         const orderTimeStr = new Date(items[0].created_at || now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-        // Top-right badge
         let topBadgeHtml = '';
-        let cardBorderCls = 'border-[#ebe2db]';
+        let cardCls = 'kds-ticket-card';
 
         if (hasPendingItems) {
             topBadgeHtml = `
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0277bd] text-white text-[10px] font-bold shrink-0">
-                    <span class="material-symbols-outlined text-[13px] leading-none">receipt_long</span>
+                <span class="kds-top-badge kds-badge-blue-solid">
+                    <span class="material-symbols-outlined" style="font-size:13px; line-height:1;">receipt_long</span>
                     <span>New Order</span>
                 </span>`;
         } else if (isOverdue && !allReady) {
-            cardBorderCls = 'border-red-300';
-            topBadgeHtml = `
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-600 text-white text-[10px] font-bold animate-pulse shrink-0">
-                    ⏱️ ${timeDisplay}
-                </span>`;
+            cardCls += ' kds-ticket-overdue';
+            topBadgeHtml = `<span class="kds-top-badge kds-badge-red-solid">⏱️ ${timeDisplay}</span>`;
         } else if (allReadyAndCalled) {
-            topBadgeHtml = `
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${isOver2MinsReady ? 'bg-red-100 text-red-700' : 'bg-[#dcfce7] text-[#15803d]'} text-[10px] font-bold shrink-0">
-                    ${isOver2MinsReady ? '⚠️ Delay' : 'Waiter Called'}
-                </span>`;
+            topBadgeHtml = `<span class="kds-top-badge ${isOver2MinsReady ? 'kds-badge-red-soft' : 'kds-badge-green-soft'}">${isOver2MinsReady ? '⚠️ Delay' : 'Waiter Called'}</span>`;
         } else if (readyItems.length > 0) {
-            topBadgeHtml = `
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fef3c7] text-[#b45309] text-[10px] font-bold shrink-0">
-                    ${readyItems.length}/${items.length} Ready
-                </span>`;
+            topBadgeHtml = `<span class="kds-top-badge kds-badge-amber-soft">${readyItems.length}/${items.length} Ready</span>`;
         } else {
-            topBadgeHtml = `
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fbe7df] text-[#9a3412] text-[10px] font-bold shrink-0">
-                    ⏱️ ${timeDisplay}
-                </span>`;
+            topBadgeHtml = `<span class="kds-top-badge kds-badge-rust-soft">⏱️ ${timeDisplay}</span>`;
         }
 
-        // Bottom main action button
         let mainActionBtnHtml = '';
         if (hasPendingItems) {
             mainActionBtnHtml = `
-                <button type="button"
-                        onclick="startTableCooking('${t}')"
-                        class="w-full py-3.5 rounded-xl bg-[#9a3412] hover:bg-[#7c2d12] text-white text-[13px] font-bold shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer">
-                    <span class="material-symbols-outlined text-[18px] leading-none">skillet</span>
+                <button type="button" onclick="startTableCooking('${t}')" class="kds-action-btn kds-btn-rust">
+                    <span class="material-symbols-outlined" style="font-size:18px; line-height:1;">skillet</span>
                     <span>Start Cooking (রান্না শুরু করুন)</span>
                 </button>`;
         } else if (readyItems.length === 0) {
             mainActionBtnHtml = `
-                <button type="button"
-                        onclick="markEntireTableKotReady('${t}')"
-                        class="w-full py-3.5 rounded-xl bg-[#e7e0db] text-[#78716c] text-[13px] font-bold active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer">
-                    <span class="material-symbols-outlined text-[18px] leading-none">check_box</span>
+                <button type="button" onclick="callWaiterSelectedItemsOnly('${t}')" class="kds-action-btn kds-btn-disabled">
+                    <span class="material-symbols-outlined" style="font-size:18px; line-height:1;">check_box</span>
                     <span>Select Item to Call Waiter</span>
                 </button>`;
         } else if (uncalledReadyItems.length > 0) {
-            const btnStyle = isTakeawayParcel
-                ? 'bg-[#d97706] hover:bg-[#b45309] text-white'
-                : 'bg-[#9a3412] hover:bg-[#7c2d12] text-white';
+            const btnCls = isTakeawayParcel ? 'kds-btn-amber' : 'kds-btn-rust';
             const btnLabel = isTakeawayParcel
                 ? `Call Counter (${uncalledReadyItems.length} Ready)`
                 : `Call Waiter (${uncalledReadyItems.length} Ready Item)`;
-
             mainActionBtnHtml = `
-                <button type="button"
-                        onclick="markEntireTableKotReady('${t}')"
-                        class="w-full py-3.5 rounded-xl ${btnStyle} text-[13px] font-bold shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer">
-                    <span class="material-symbols-outlined text-[18px] leading-none">notifications</span>
+                <button type="button" onclick="callWaiterSelectedItemsOnly('${t}')" class="kds-action-btn ${btnCls}">
+                    <span class="material-symbols-outlined" style="font-size:18px; line-height:1;">notifications</span>
                     <span>${btnLabel}</span>
                 </button>`;
         } else {
             const btnLabel = allReadyAndCalled
                 ? 'Call Again (আবার ডাকুন)'
                 : `Call Again (${calledReadyItems.length} Ready)`;
-
             mainActionBtnHtml = `
-                <button type="button"
-                        onclick="markEntireTableKotReady('${t}')"
-                        class="w-full py-3.5 rounded-xl bg-[#047857] hover:bg-[#065f46] text-white text-[13px] font-bold shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer">
-                    <span class="material-symbols-outlined text-[18px] leading-none">notifications</span>
+                <button type="button" onclick="callWaiterSelectedItemsOnly('${t}')" class="kds-action-btn kds-btn-emerald">
+                    <span class="material-symbols-outlined" style="font-size:18px; line-height:1;">notifications</span>
                     <span>${btnLabel}</span>
                 </button>`;
         }
 
         const card = document.createElement('div');
-        card.className = `bg-white p-4 rounded-2xl border ${cardBorderCls} shadow-[0_2px_10px_rgba(28,25,23,0.04)] flex flex-col justify-between gap-3`;
+        card.className = cardCls;
 
         card.innerHTML = `
             <div>
-                <div class="flex justify-between items-start gap-2 pb-3 border-b border-[#f0e9e4]">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <h3 class="font-display font-extrabold text-[18px] text-[#1c1917] leading-tight">
-                                ${isTakeawayParcel ? t : `Table ${t}`}
-                            </h3>
-                            ${isTakeawayParcel ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-bold uppercase">🛍️ Parcel</span>` : ''}
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding-bottom:12px; border-bottom:1px solid #f0e8e2;">
+                    <div style="min-width:0;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <h3 class="kds-table-title">${isTakeawayParcel ? t : `Table ${t}`}</h3>
+                            ${isTakeawayParcel ? `<span style="padding:2px 7px; border-radius:9999px; background:#fef3c7; color:#92400e; font-size:9px; font-weight:700; text-transform:uppercase;">🛍️ Parcel</span>` : ''}
                         </div>
-                        <div class="flex items-center gap-1 text-[11px] text-[#78716c] font-medium mt-1">
-                            <span class="material-symbols-outlined text-[13px] leading-none">schedule</span>
+                        <div class="kds-table-meta">
+                            <span class="material-symbols-outlined" style="font-size:14px; line-height:1;">schedule</span>
                             <span>${orderTimeStr}${customerMeta ? ` • ${customerMeta}` : ''}</span>
                         </div>
                     </div>
                     ${topBadgeHtml}
                 </div>
 
-                <ul class="divide-y divide-[#f2ebe6]">
+                <ul style="margin:0; padding:0;">
                     ${items.map(i => {
                         const isItemReady = i.status === 'Ready';
                         const isItemCalled = isItemReady && Boolean(calledMap[String(i.key)]);
@@ -1085,53 +1452,46 @@ function saveCalledItemsMap(map) {
                         const statusText = isItemCalled
                             ? 'Called'
                             : (isItemReady ? 'Ready' : (isItemPending ? 'New' : 'Cooking'));
-                        const statusCls = isItemCalled
-                            ? 'bg-[#dcfce7] text-[#15803d]'
-                            : (isItemReady
-                                ? 'bg-[#fef3c7] text-[#b45309]'
-                                : (isItemPending ? 'bg-[#e6f3fa] text-[#0277bd]' : 'bg-[#fbe7df] text-[#9a3412]'));
+                        const badgeCls = isItemCalled
+                            ? 'kds-item-called'
+                            : (isItemReady ? 'kds-item-ready' : (isItemPending ? 'kds-item-new' : 'kds-item-cooking'));
 
                         const leftControlHtml = isItemPending
-                            ? `<span class="w-2 h-2 rounded-full bg-[#0277bd] mt-[7px] shrink-0"></span>`
-                            : `<input type="checkbox" onchange="toggleSingleItemReady('${i.key}', this.checked)" ${isItemReady ? 'checked' : ''} class="mt-[1px] w-5 h-5 rounded border-[#d6ccc4] accent-[#047857] cursor-pointer shrink-0">`;
+                            ? `<span style="width:8px; height:8px; border-radius:9999px; background:#0277bd; margin-top:6px; flex-shrink:0;"></span>`
+                            : `<input type="checkbox" onchange="toggleSingleItemReady('${i.key}', this.checked)" ${isItemReady ? 'checked' : ''} class="kds-checkbox">`;
 
                         return `
-                            <li class="py-3 select-none">
-                                <div class="flex justify-between items-start gap-2.5">
-                                    <div class="flex items-start gap-2.5 min-w-0">
+                            <li class="kds-item-row ${isItemReady ? 'kds-item-done' : ''}">
+                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+                                    <div style="display:flex; align-items:flex-start; gap:10px; min-width:0;">
                                         ${leftControlHtml}
-                                        <div class="min-w-0">
-                                            <p class="text-[14px] leading-snug ${isItemReady ? 'line-through text-[#78716c]' : 'text-[#1c1917]'}">
-                                                <span class="font-bold text-[#9a3412] ${isItemReady ? '!text-[#78716c]' : ''}">${i.qty}x</span>
-                                                <span class="font-medium ml-1">${i.item_name}</span>
+                                        <div style="min-width:0;">
+                                            <p class="kds-item-name">
+                                                <span class="kds-item-qty">${i.qty}x</span>${i.item_name}
                                             </p>
                                             ${isItemPacked ? `
-                                                <div class="mt-1">
-                                                    <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-amber-50 border border-amber-200 text-amber-800 font-bold rounded text-[9px] uppercase">
-                                                        <span class="material-symbols-outlined text-[10px]">inventory_2</span> Pack In Container
+                                                <div style="margin-top:4px;">
+                                                    <span style="display:inline-flex; align-items:center; gap:3px; padding:2px 6px; background:#fff8eb; border:1px solid #f5d89a; color:#92400e; font-weight:700; border-radius:5px; font-size:9px; text-transform:uppercase;">
+                                                        <span class="material-symbols-outlined" style="font-size:11px;">inventory_2</span> Pack In Container
                                                     </span>
                                                 </div>
                                             ` : ''}
                                         </div>
                                     </div>
-                                    <span class="text-[10px] font-semibold ${statusCls} px-2.5 py-0.5 rounded-full shrink-0">
-                                        ${statusText}
-                                    </span>
+                                    <span class="kds-item-badge ${badgeCls}">${statusText}</span>
                                 </div>
-                                ${itemNote ? `<div class="mt-1.5 ${isItemPending ? 'ml-4' : 'ml-7'} px-2 py-1 rounded-lg bg-[#fff8ed] border border-[#f5deb3] text-[#92400e] text-[10px] font-semibold">Note: ${itemNote}</div>` : ''}
+                                ${itemNote ? `<div style="margin-top:6px; margin-left:${isItemPending ? '18px' : '31px'}; padding:5px 8px; border-radius:8px; background:#fff8ed; border:1px solid #f5deb3; color:#92400e; font-size:11px; font-weight:600;">Note: ${itemNote}</div>` : ''}
                             </li>
                         `;
                     }).join('')}
                 </ul>
             </div>
 
-            <div class="pt-1 space-y-2">
+            <div style="display:flex; flex-direction:column; gap:8px; padding-top:4px;">
                 ${mainActionBtnHtml}
                 ${(isTakeawayParcel && allReady) ? `
-                    <button type="button"
-                            onclick="chefClearParcelHandover('${t}')"
-                            class="w-full py-2.5 bg-[#047857] hover:bg-[#065f46] text-white rounded-xl text-xs font-bold shadow-sm active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                        <span class="material-symbols-outlined text-[16px]">done_all</span>
+                    <button type="button" onclick="chefClearParcelHandover('${t}')" class="kds-action-btn kds-btn-emerald" style="min-height:42px; font-size:12.5px !important;">
+                        <span class="material-symbols-outlined" style="font-size:17px;">done_all</span>
                         <span>Handover to Counter (Clear Screen)</span>
                     </button>
                 ` : ''}
@@ -1204,7 +1564,6 @@ function saveCalledItemsMap(map) {
         }
 
         function renderChefSummaryPills(itemTotals, activeOrdersCount) {
-    // Tomar original summary div-er ID ekhane dao
     const box =
         document.getElementById('chefSummaryBar') ||
         document.getElementById('chefSummaryPills') ||
@@ -1216,29 +1575,27 @@ function saveCalledItemsMap(map) {
     const entries = Object.entries(itemTotals || {});
     const pillsHtml = entries.length
         ? entries.map(([name, count]) => `
-            <div class="shrink-0 inline-flex items-center gap-1.5 bg-white border border-[#ead9d0] rounded-full pl-1.5 pr-3 py-1 shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
-                <span class="w-5 h-5 rounded-full bg-[#9a3412] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                    ${count}
-                </span>
-                <span class="text-[11px] font-semibold text-[#292524] whitespace-nowrap">${name}</span>
+            <div class="kds-summary-chip">
+                <span class="kds-chip-count">${count}</span>
+                <span class="kds-chip-name">${name}</span>
             </div>
         `).join('')
-        : `<span class="text-[11px] font-medium text-[#78716c]">No pending food items to cook.</span>`;
+        : `<span style="font-size:12px; font-weight:500; color:#78716c;">No pending food items to cook.</span>`;
 
-    box.className = 'bg-[#fff8f5] border border-[#f0ddd4] rounded-2xl p-3.5 shadow-[0_1px_4px_rgba(154,52,18,0.04)]';
+    box.className = 'kds-summary-card';
     box.innerHTML = `
-        <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-                <span class="material-symbols-outlined text-[16px] text-[#9a3412] shrink-0">restaurant</span>
-                <span class="text-[11px] font-bold uppercase tracking-wide text-[#44403c] leading-tight">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                <span class="material-symbols-outlined" style="font-size:17px; color:#9b3a17; flex-shrink:0;">restaurant</span>
+                <span class="kds-summary-title">
                     TOTAL ITEMS TO COOK (মোট বাকি খাবার)
                 </span>
             </div>
-            <span class="shrink-0 px-2.5 py-1 rounded-full bg-[#fbe7df] text-[#9a3412] text-[10px] font-bold whitespace-nowrap">
+            <span class="kds-active-pill">
                 ${activeOrdersCount || 0} Orders Active
             </span>
         </div>
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-2.5 mt-2 border-t border-[#f4e4dc]">
+        <div class="no-scrollbar" style="display:flex; align-items:center; gap:8px; overflow-x:auto; padding-top:10px; margin-top:10px; border-top:1px solid #f2e2da;">
             ${pillsHtml}
         </div>
     `;
@@ -1638,6 +1995,193 @@ function openKitchenStockOutSafe() {
     } else {
         alert('Stock Out modal ba function pawa jayni! Console (F12) check koro.');
     }
+}
+
+function triggerKitchenStockManager() {
+    const loaderFns = [
+        'openStockOutModal',
+        'openStockModal',
+        'openStockManager',
+        'openMark86Modal',
+        'openMark86',
+        'openOutOfStockModal',
+        'toggleStockOutModal',
+        'toggleStockModal',
+        'showStockOutModal',
+        'showStockModal'
+    ];
+
+    for (const fnName of loaderFns) {
+        if (typeof window[fnName] === 'function') {
+            try {
+                window[fnName]();
+                return;
+            } catch (err) {
+                console.error(`${fnName} error:`, err);
+            }
+        }
+    }
+
+    let modal =
+        document.getElementById('stockOutModal') ||
+        document.getElementById('stockModal') ||
+        document.getElementById('stockManagerModal') ||
+        document.getElementById('mark86Modal') ||
+        document.getElementById('outOfStockModal') ||
+        document.getElementById('kitchenStockModal');
+
+    if (!modal) {
+        const overlays = Array.from(document.querySelectorAll('div.fixed, section.fixed'))
+            .filter(el => {
+                const txt = el.textContent || '';
+                return txt.includes('Kitchen Stock Manager') || txt.includes('Mark 86');
+            })
+            .sort((a, b) => (a.textContent || '').length - (b.textContent || '').length);
+
+        modal = overlays[0] || null;
+    }
+
+    if (modal) {
+        modal.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+        modal.style.display = 'flex';
+
+        const renderFns = [
+            'renderStockManager',
+            'renderStockModal',
+            'renderStockOutList',
+            'renderStockList',
+            'renderStockItems',
+            'renderMark86',
+            'populateStockModal',
+            'loadStockItems'
+        ];
+        for (const rName of renderFns) {
+            if (typeof window[rName] === 'function') {
+                try {
+                    window[rName]();
+                } catch (err) {
+                    console.error(`${rName} error:`, err);
+                }
+                break;
+            }
+        }
+        return;
+    }
+
+    alert('Stock Manager modal pawa jayni. VS Code-e "Kitchen Stock Manager" search kore modal-er ID ba function naam check koro.');
+}
+
+async function callWaiterSelectedItemsOnly(tableNo) {
+    const target = String(tableNo);
+    const restId = (typeof getKdsRestId === 'function')
+        ? getKdsRestId()
+        : String(
+            sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+            sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+            localStorage.getItem('restaurantId') ||
+            ''
+        ).trim();
+
+    const base = (typeof getKdsApiBase === 'function')
+        ? getKdsApiBase()
+        : (typeof API_BASE_URL !== 'undefined' && API_BASE_URL
+            ? String(API_BASE_URL).replace(/\/+$/, '')
+            : ((!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+                ? 'https://order-track-qibw.onrender.com'
+                : window.location.origin.replace(/\/+$/, '')));
+
+    const headers = (typeof getKdsHeaders === 'function')
+        ? getKdsHeaders()
+        : {
+            'Content-Type': 'application/json',
+            ...(restId ? { 'x-restaurant-id': restId } : {}),
+            ...(sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token')
+                ? { 'Authorization': `Bearer ${sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token')}` }
+                : {})
+        };
+
+    const ordersObj = (typeof rawOrders !== 'undefined' && rawOrders && typeof rawOrders === 'object')
+        ? rawOrders
+        : {};
+
+    const tableOrders = Object.entries(ordersObj)
+        .filter(([, o]) => o && typeof o === 'object')
+        .map(([key, o]) => ({ _key: key, ...o }))
+        .filter(o =>
+            String(o.table_no || '1') === target &&
+            o.skip_kitchen !== true &&
+            o.is_pantry !== true &&
+            String(o.station || '').toLowerCase() !== 'pantry' &&
+            o.kitchen_status !== 'HandedOver' &&
+            o.status !== 'Served'
+        );
+
+    // Kebol checked (Ready) item-gulo nibe; baki unchecked item ekdom touch korbe na
+    const readyItems = tableOrders.filter(
+        o => String(o.status || '').toLowerCase() === 'ready'
+    );
+
+    if (readyItems.length === 0) {
+        alert('Age je item-ta ready hoyeche tar checkbox-e tick dao.');
+        return;
+    }
+
+    let calledMap = {};
+    try {
+        calledMap = JSON.parse(sessionStorage.getItem('KDS_CALLED_ITEMS') || '{}') || {};
+    } catch {
+        calledMap = {};
+    }
+
+    const uncalledReady = readyItems.filter(o => !calledMap[String(o.id ?? o._key)]);
+    const itemsToNotify = uncalledReady.length > 0 ? uncalledReady : readyItems;
+
+    const isParcel = target.toUpperCase().startsWith('PARCEL-') ||
+        tableOrders.some(i => i.is_parcel === true || /parcel/i.test(String(i.order_type || '')));
+
+    const itemSummary = itemsToNotify
+        .map(o => `${o.qty || 1}x ${o.item_name}`)
+        .join(', ');
+
+    const prefix = isParcel
+        ? (uncalledReady.length > 0 ? 'Parcel Pickup Ready' : 'Parcel Pickup (Reminder)')
+        : (uncalledReady.length > 0 ? 'Food Ready' : 'Food Ready (Reminder)');
+
+    const reasonText = `${prefix}: ${itemSummary}`.slice(0, 220);
+
+    try {
+        const res = await fetch(`${base}/api/calls`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                restaurantId: restId,
+                tableNo: target,
+                reason: reasonText
+            })
+        });
+
+        if (!res.ok) {
+            const errTxt = (await res.text().catch(() => '')).slice(0, 120);
+            alert(`Waiter call jayni (${res.status}): ${errTxt}`);
+            return;
+        }
+
+        const nowTs = Date.now();
+        itemsToNotify.forEach(o => {
+            calledMap[String(o.id ?? o._key)] = nowTs;
+        });
+
+        try {
+            sessionStorage.setItem('KDS_CALLED_ITEMS', JSON.stringify(calledMap));
+        } catch {}
+    } catch (err) {
+        console.error('Waiter call error:', err);
+        alert('Network error: Waiter call pathano jayni.');
+        return;
+    }
+
+    if (typeof renderKDS === 'function') renderKDS();
+    if (typeof refreshKdsSafe === 'function') refreshKdsSafe();
 }
     </script>
 </body>
