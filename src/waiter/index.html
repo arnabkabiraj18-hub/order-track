@@ -711,6 +711,21 @@ html, body {
 @media (min-width: 1024px) {
     .wd-table-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 }
+
+#directServiceContainer > div {
+    background-color: var(--wd-surface-lowest) !important;
+    border: 1px solid var(--wd-outline-variant) !important;
+    border-radius: 15px !important;
+    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.03) !important;
+}
+
+#directServiceContainer button {
+    background-color: var(--wd-tertiary) !important;
+    color: #FFFFFF !important;
+    border-radius: 9999px !important;
+    font-family: var(--wd-font-display) !important;
+    font-weight: 700 !important;
+}
     </style>
 
     <!-- Backend Socket.io Client Engine -->
@@ -855,16 +870,15 @@ html, body {
 
     <!-- TAB 2: CALLS -->
     <section id="waiterTabCalls" style="display:none; flex-direction:column; gap:10px;">
-        <div>
-            <div class="wd-section-hdr">
-                <h2 class="wd-section-title">
-                    <span class="material-symbols-outlined" style="font-size:17px; color:var(--wd-tertiary);">local_cafe</span>
-                    <span>Direct Pantry Tasks</span>
-                </h2>
-                <span id="wdPantryCount" class="wd-count-pill wd-pill-teal">0 Direct</span>
-            </div>
-            <div id="wdPantryList"></div>
-        </div>
+        <section id="directServiceSection" class="space-y-2.5 hidden">
+                <div class="flex justify-between items-center">
+                    <h2 class="font-serif font-bold text-lg text-blue-900 flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-blue-700">water_drop</span> Direct Pantry Tasks
+                    </h2>
+                    <span id="pantryCountBadge" class="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-full">0 Direct</span>
+                </div>
+                <div id="directServiceContainer" class="space-y-2"></div>
+        </section>
 
         <div>
             <div class="wd-section-hdr">
@@ -1131,16 +1145,6 @@ html, body {
        
         <!-- VIEW 1: SERVICE CALLS & KITCHEN READY PICKUPS -->
         <div id="viewCalls" class="space-y-5 block">
-            <section id="directServiceSection" class="space-y-2.5 hidden">
-                <div class="flex justify-between items-center">
-                    <h2 class="font-serif font-bold text-lg text-blue-900 flex items-center gap-1.5">
-                        <span class="material-symbols-outlined text-blue-700">water_drop</span> Direct Pantry Tasks
-                    </h2>
-                    <span id="pantryCountBadge" class="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-full">0 Direct</span>
-                </div>
-                <div id="directServiceContainer" class="space-y-2"></div>
-            </section>
-
             <section class="space-y-2.5">
                 <div class="flex justify-between items-center">
                     <h2 class="font-serif font-bold text-xl" data-i18n="service_calls">Service Calls</h2>
