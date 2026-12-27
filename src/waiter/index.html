@@ -536,6 +536,8 @@ html, body {
     text-align: left;
     transition: transform 0.12s ease;
     box-shadow: 0 2px 6px rgba(47, 36, 32, 0.04);
+    border-style: solid;
+    width: 100%;
 }
 .wd-table-card:active { transform: scale(0.97); }
 
@@ -662,8 +664,9 @@ html, body {
 
 .wd-nav-badge {
     position: absolute;
-    top: 4px;
-    right: calc(50% - 22px);
+    top: 3px;
+    right: calc(50% - 24px);
+    border: 1.5px solid #FFFFFF;
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
@@ -712,22 +715,21 @@ html, body {
     .wd-table-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 }
 
-#directServiceContainer > div {
-    background-color: var(--wd-surface-lowest) !important;
-    border: 1px solid var(--wd-outline-variant) !important;
-    border-radius: 15px !important;
-    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.03) !important;
+/* Tab Panel Visibility Fix */
+.wd-tab-panel {
+    display: none !important;
+    flex-direction: column;
+    gap: 12px;
+}
+.wd-tab-panel.active-tab {
+    display: flex !important;
+}
+#directServiceSection.hidden {
+    display: none !important;
 }
 
-#directServiceContainer button {
-    background-color: var(--wd-tertiary) !important;
-    color: #FFFFFF !important;
-    border-radius: 9999px !important;
-    font-family: var(--wd-font-display) !important;
-    font-weight: 700 !important;
-}
-
-/* Heading typography match */
+/* Calls Tab Headings (remove serif font) */
+#waiterTabCalls h2,
 .wd-service-wrap h2,
 .wd-ready-wrap h2 {
     font-family: var(--wd-font-display) !important;
@@ -735,6 +737,49 @@ html, body {
     font-weight: 700 !important;
     color: var(--wd-text) !important;
     letter-spacing: -0.01em;
+}
+
+/* Direct Pantry Tasks (Stitch Teal #005C7A & white card) */
+#pantryCountBadge {
+    background-color: var(--wd-tertiary-soft) !important;
+    color: var(--wd-tertiary) !important;
+    font-family: var(--wd-font-mono) !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+}
+
+#waiterTabCalls #directServiceContainer > div {
+    background-color: var(--wd-surface-lowest) !important;
+    border: 1px solid var(--wd-outline-variant) !important;
+    border-radius: 15px !important;
+    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.03) !important;
+}
+
+/* Icon box & glyph (excludes button so Delivered stays solid teal) */
+#waiterTabCalls #directServiceContainer > div [class*="bg-blue-"]:not(button),
+#waiterTabCalls #directServiceContainer > div [class*="bg-sky-"]:not(button) {
+    background-color: var(--wd-surface-low) !important;
+    color: var(--wd-tertiary) !important;
+}
+
+#waiterTabCalls #directServiceContainer > div [class*="bg-blue-"]:not(button) .material-symbols-outlined,
+#waiterTabCalls #directServiceContainer > div [class*="bg-sky-"]:not(button) .material-symbols-outlined {
+    background-color: transparent !important;
+    color: var(--wd-tertiary) !important;
+}
+
+#waiterTabCalls #directServiceContainer button {
+    background-color: var(--wd-tertiary) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 9999px !important;
+    padding: 8px 14px !important;
+    font-family: var(--wd-font-display) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
 }
 
 /* Task cards match Stitch white rounded card */
@@ -746,14 +791,30 @@ html, body {
     box-shadow: 0 1px 4px rgba(47, 36, 32, 0.03) !important;
 }
 
-/* Fix "T-1" badge wrapping onto 2 lines */
-.wd-service-wrap .wd-legacy-list span[class*="px-"],
-.wd-ready-wrap .wd-legacy-list span[class*="px-"],
-.wd-service-wrap span[class*="rounded-full"],
-.wd-ready-wrap span[class*="rounded-full"] {
+/* Keep badges like T-1 on a single line */
+#waiterTabCalls span[class*="rounded-full"],
+#waiterTabCalls span[class*="rounded-md"],
+.wd-service-wrap .wd-legacy-list span[class*="rounded"],
+.wd-ready-wrap .wd-legacy-list span[class*="rounded"] {
     white-space: nowrap !important;
     flex-shrink: 0 !important;
     font-family: var(--wd-font-mono) !important;
+}
+
+/* Service Calls icon box (excludes buttons so Attend never turns pink!) */
+#waiterTabCalls [class*="bg-purple-"]:not(button),
+.wd-service-wrap .wd-legacy-list [class*="bg-purple-"]:not(button) {
+    background-color: var(--wd-error-soft) !important;
+    color: var(--wd-error) !important;
+}
+#waiterTabCalls [class*="bg-purple-"]:not(button) .material-symbols-outlined,
+.wd-service-wrap .wd-legacy-list [class*="bg-purple-"]:not(button) .material-symbols-outlined {
+    background-color: transparent !important;
+    color: var(--wd-error) !important;
+}
+#waiterTabCalls [class*="text-purple-"]:not(button),
+.wd-service-wrap .wd-legacy-list [class*="text-purple-"]:not(button) {
+    color: var(--wd-error) !important;
 }
 
 /* Service Calls badge + Attend button -> Stitch Rust (#973311) & Error Soft (#FFDAD6) */
@@ -762,6 +823,10 @@ html, body {
     color: var(--wd-error) !important;
 }
 
+#waiterTabCalls button[class*="bg-purple-"],
+#waiterTabCalls button[class*="bg-indigo-"],
+#waiterTabCalls button[class*="bg-rose-"],
+#waiterTabCalls button[class*="bg-red-"],
 .wd-service-wrap button {
     background-color: var(--wd-primary) !important;
     color: #FFFFFF !important;
@@ -781,6 +846,7 @@ html, body {
     color: #024a36 !important;
 }
 
+#waiterTabCalls .wd-ready-wrap button,
 .wd-ready-wrap button {
     background-color: var(--wd-secondary) !important;
     color: #FFFFFF !important;
@@ -793,16 +859,6 @@ html, body {
     white-space: nowrap !important;
     flex-shrink: 0 !important;
 }
-
-/* Keep icons sharp & prevent button purple overrides */
-.wd-service-wrap .wd-legacy-list [class*="bg-purple-"] {
-    background-color: var(--wd-error-soft) !important;
-    color: var(--wd-error) !important;
-}
-.wd-service-wrap .wd-legacy-list [class*="text-purple-"] {
-    color: var(--wd-error) !important;
-}
-
     </style>
 
     <!-- Backend Socket.io Client Engine -->
@@ -812,163 +868,167 @@ html, body {
 <body class="bg-surface text-[#1e1e1e] font-sans min-h-screen flex flex-col antialiased pb-24 select-none">
 
     <!-- 0. SECURE 6-DIGIT PIN AUTHENTICATION SCREEN -->
-   <div id="waiterPinAuthScreen" class="fixed inset-0 z-[9999] bg-[#f8f5f2] flex items-center justify-center p-4">
-    <div class="w-full max-w-[380px] bg-white border border-[#ebe4de] rounded-3xl p-8 shadow-[0_12px_35px_rgba(0,0,0,0.06)]">
+    <div id="waiterPinAuthScreen" class="fixed inset-0 z-[9999] bg-[#f8f5f2] flex items-center justify-center p-4">
+        <div class="w-full max-w-[380px] bg-white border border-[#ebe4de] rounded-3xl p-8 shadow-[0_12px_35px_rgba(0,0,0,0.06)]">
 
-        <!-- STEP 1: FIRST-TIME RESTAURANT LOGIN -->
-        <div id="waiterFirstLoginBox" class="space-y-5 hidden">
-            <div class="text-center">
-                <div class="w-14 h-14 mx-auto mb-3.5 rounded-2xl bg-[#f9e4e4] text-[#a91d22] flex items-center justify-center">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 18h18M5 18a7 7 0 0114 0M12 7V5m-2 0h4" />
-                    </svg>
+            <!-- STEP 1: FIRST-TIME RESTAURANT LOGIN -->
+            <div id="waiterFirstLoginBox" class="space-y-5 hidden">
+                <div class="text-center">
+                    <div class="w-14 h-14 mx-auto mb-3.5 rounded-2xl bg-[#f9e4e4] text-[#a91d22] flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 18h18M5 18a7 7 0 0114 0M12 7V5m-2 0h4" />
+                        </svg>
+                    </div>
+                    <h2 class="text-xl font-bold text-[#1f1a17] tracking-tight">Waiter Terminal Login</h2>
+                    <p class="text-xs text-[#6f6660] mt-1">Sign in once — auto-logs out only if unused for 15 straight days</p>
                 </div>
-                <h2 class="text-xl font-bold text-[#1f1a17] tracking-tight">Waiter Terminal Login</h2>
-                <p class="text-xs text-[#6f6660] mt-1">Sign in once — auto-logs out only if unused for 15 straight days</p>
-            </div>
 
-            <div class="space-y-3">
-                <input type="text" id="inputWaiterAuthEmail" placeholder="Registered Email or Phone"
-                    class="w-full px-4 py-3 bg-[#fdfcfb] border border-[#dcd4ce] rounded-xl text-sm text-[#1f1a17] placeholder-[#8c827c] outline-none focus:border-[#a91d22] focus:ring-2 focus:ring-[#a91d22]/15 transition" />
-                <input type="password" id="inputWaiterAuthPass" placeholder="Password"
-                    class="w-full px-4 py-3 bg-[#fdfcfb] border border-[#dcd4ce] rounded-xl text-sm text-[#1f1a17] placeholder-[#8c827c] outline-none focus:border-[#a91d22] focus:ring-2 focus:ring-[#a91d22]/15 transition" />
-            </div>
-
-            <button id="btnWaiterFirstLogin" onclick="verifyWaiterFirstTimeLogin()"
-                class="w-full py-3.5 rounded-xl bg-[#a91d22] hover:bg-[#8e171b] text-white text-sm font-bold shadow-sm active:scale-[0.98] transition cursor-pointer">
-                Verify &amp; Register Device
-            </button>
-
-            <p class="text-center text-[11px] text-[#a91d22]/90 font-medium">
-                Use your restaurant owner login to link this waiter device
-            </p>
-        </div>
-
-        <!-- STEP 2: 6-DIGIT WAITER PIN -->
-        <div id="waiterPinBox" class="space-y-5 hidden">
-            <div class="text-center">
-                <div class="w-14 h-14 mx-auto mb-3.5 rounded-2xl bg-[#f9e4e4] text-[#a91d22] flex items-center justify-center">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                    </svg>
+                <div class="space-y-3">
+                    <input type="text" id="inputWaiterAuthEmail" placeholder="Registered Email or Phone"
+                        class="w-full px-4 py-3 bg-[#fdfcfb] border border-[#dcd4ce] rounded-xl text-sm text-[#1f1a17] placeholder-[#8c827c] outline-none focus:border-[#a91d22] focus:ring-2 focus:ring-[#a91d22]/15 transition" />
+                    <input type="password" id="inputWaiterAuthPass" placeholder="Password"
+                        class="w-full px-4 py-3 bg-[#fdfcfb] border border-[#dcd4ce] rounded-xl text-sm text-[#1f1a17] placeholder-[#8c827c] outline-none focus:border-[#a91d22] focus:ring-2 focus:ring-[#a91d22]/15 transition" />
                 </div>
-                <h2 class="text-xl font-bold text-[#1f1a17] tracking-tight">Waiter Terminal PIN</h2>
-                <p class="text-xs text-[#6f6660] mt-1">Enter your 6-digit Waiter PIN to unlock</p>
+
+                <button id="btnWaiterFirstLogin" onclick="verifyWaiterFirstTimeLogin()"
+                    class="w-full py-3.5 rounded-xl bg-[#a91d22] hover:bg-[#8e171b] text-white text-sm font-bold shadow-sm active:scale-[0.98] transition cursor-pointer">
+                    Verify &amp; Register Device
+                </button>
+
+                <p class="text-center text-[11px] text-[#a91d22]/90 font-medium">
+                    Use your restaurant owner login to link this waiter device
+                </p>
             </div>
 
-            <input type="password" id="inputWaiterPin" maxlength="6" placeholder="......"
-                class="w-full text-center px-4 py-3 bg-[#fdfcfb] border border-[#dcd4ce] rounded-xl text-xl font-mono font-bold tracking-[0.4em] text-[#1f1a17] outline-none focus:border-[#a91d22] focus:ring-2 focus:ring-[#a91d22]/15 transition" />
+            <!-- STEP 2: 6-DIGIT WAITER PIN -->
+            <div id="waiterPinBox" class="space-y-5 hidden">
+                <div class="text-center">
+                    <div class="w-14 h-14 mx-auto mb-3.5 rounded-2xl bg-[#f9e4e4] text-[#a91d22] flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                    </div>
+                    <h2 class="text-xl font-bold text-[#1f1a17] tracking-tight">Waiter Terminal PIN</h2>
+                    <p class="text-xs text-[#6f6660] mt-1">Enter your 6-digit Waiter PIN to unlock</p>
+                </div>
 
-            <button onclick="verifyWaiterPin()"
-                class="w-full py-3.5 rounded-xl bg-[#a91d22] hover:bg-[#8e171b] text-white text-sm font-bold shadow-sm active:scale-[0.98] transition cursor-pointer">
-                Unlock Terminal
-            </button>
+                <input type="password" id="inputWaiterPin" maxlength="6" placeholder="......"
+                    class="w-full text-center px-4 py-3 bg-[#fdfcfb] border border-[#dcd4ce] rounded-xl text-xl font-mono font-bold tracking-[0.4em] text-[#1f1a17] outline-none focus:border-[#a91d22] focus:ring-2 focus:ring-[#a91d22]/15 transition" />
 
-            <button onclick="resetWaiterDeviceLogin()"
-                class="w-full text-xs text-[#a91d22] font-medium hover:underline pt-1 cursor-pointer">
-                Switch Restaurant / Reset Device
-            </button>
+                <button onclick="verifyWaiterPin()"
+                    class="w-full py-3.5 rounded-xl bg-[#a91d22] hover:bg-[#8e171b] text-white text-sm font-bold shadow-sm active:scale-[0.98] transition cursor-pointer">
+                    Unlock Terminal
+                </button>
+
+                <button onclick="resetWaiterDeviceLogin()"
+                    class="w-full text-xs text-[#a91d22] font-medium hover:underline pt-1 cursor-pointer">
+                    Switch Restaurant / Reset Device
+                </button>
+            </div>
+
         </div>
-
     </div>
-</div>
 
     <!-- TOP HEADER -->
     <header class="wd-header">
-    <div class="wd-header-inner">
-        <div style="display:flex; align-items:center; gap:9px; min-width:0;">
-            <button type="button" onclick="if(typeof toggleWaiterDrawer==='function')toggleWaiterDrawer();" class="wd-menu-btn" aria-label="Menu">
-                <span class="material-symbols-outlined" style="font-size:20px;">menu</span>
-            </button>
-            <h1 class="wd-title">Waiter Desk</h1>
-        </div>
-
-        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-            <button type="button" id="wdLangBtn" onclick="if(typeof toggleWaiterLang==='function')toggleWaiterLang();" class="wd-lang-pill">EN</button>
-
-            <button type="button" onclick="openWaiterSplitModal()" class="wd-split-btn">
-                <span class="material-symbols-outlined" style="font-size:14px; line-height:1;">call_split</span>
-                <span>Split</span>
-            </button>
-
-            <span id="wdSlotBadge" class="wd-slot-pill">Slot 1/15</span>
-        </div>
-    </div>
-</header>
-
-<main class="wd-main">
-    <!-- TAB 1: MENU -->
-    <section id="waiterTabMenu" style="display:flex; flex-direction:column; gap:12px;">
-        <div class="wd-voice-banner">
-            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                <div class="wd-voice-mic">
-                    <span class="material-symbols-outlined" style="font-size:21px;">mic</span>
-                </div>
-                <div style="min-width:0;">
-                    <p style="margin:0; font-family:var(--wd-font-display); font-size:13.5px; font-weight:700;">AI Voice-to-Order</p>
-                    <p style="margin:2px 0 0; font-size:11px; opacity:0.88;">Press to speak order...</p>
-                </div>
+        <div class="wd-header-inner">
+            <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                <button type="button" onclick="toggleDrawer()" class="wd-menu-btn" aria-label="Menu">
+                    <span class="material-symbols-outlined" style="font-size:20px;">menu</span>
+                </button>
+                <h1 class="wd-title">Waiter Desk</h1>
             </div>
-            <button type="button" onclick="if(typeof startVoiceOrder==='function')startVoiceOrder();" class="wd-speak-btn">
-                <span class="material-symbols-outlined" style="font-size:16px; line-height:1;">graphic_eq</span>
-                <span>Speak</span>
-            </button>
-        </div>
 
-        <div class="wd-target-card">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-                    <span style="font-family:var(--wd-font-display); font-size:12.5px; font-weight:700; color:var(--wd-text); white-space:nowrap;">Target Table:</span>
-                    <select id="wdTargetTableSelect" onchange="if(typeof onTargetTableChange==='function')onTargetTableChange(this.value);" class="wd-target-select">
-                        <option value="1">Table 1</option>
-                    </select>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                <!-- Tomar original lang button onclick alada hole seta ekhane rakho -->
+                <button type="button" id="wdLangBtn" onclick="if(typeof toggleLanguage==='function')toggleLanguage(); else if(typeof toggleWaiterLang==='function')toggleWaiterLang();" class="wd-lang-pill">EN</button>
+
+                <button type="button" onclick="openWaiterSplitSafe()" class="wd-split-btn">
+                    <span class="material-symbols-outlined" style="font-size:14px; line-height:1;">call_split</span>
+                    <span>Split</span>
+                </button>
+
+                <span id="wdSlotBadge" class="wd-slot-pill">Slot 1/15</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- SINGLE MAIN WORKSPACE (Uses ALL Original JS IDs) -->
+    <main class="wd-main">
+
+        <!-- VIEW 1: MENU & ORDER PUNCH -->
+        <section id="viewMenu" class="wd-tab-panel active-tab">
+            <div class="wd-voice-banner">
+                <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                    <div class="wd-voice-mic">
+                        <span class="material-symbols-outlined" style="font-size:21px;">mic</span>
+                    </div>
+                    <div style="min-width:0;">
+                        <p style="margin:0; font-family:var(--wd-font-display); font-size:13.5px; font-weight:700;">AI Voice-to-Order</p>
+                        <p id="voiceStatusText" style="margin:2px 0 0; font-size:11px; opacity:0.88;">Press to speak order...</p>
+                    </div>
                 </div>
-                <button type="button" onclick="if(typeof openWaiterCart==='function')openWaiterCart();" class="wd-cart-pill">
-                    <span class="material-symbols-outlined" style="font-size:14px; line-height:1;">shopping_bag</span>
-                    <span id="wdCartCount">0 Items</span>
+                <button type="button" id="btnVoiceMic" onclick="startVoiceRecognition()" class="wd-speak-btn">
+                    <span class="material-symbols-outlined" style="font-size:16px; line-height:1;">graphic_eq</span>
+                    <span>Speak</span>
                 </button>
             </div>
-            <div class="wd-running-row">
-                <span id="wdRunningLabel" style="display:inline-flex; align-items:center; gap:5px;">
-                    <span class="material-symbols-outlined" style="font-size:15px; color:var(--wd-primary);">bolt</span>
-                    <span>রানিং অর্ডার: 0 আইটেম</span>
-                </span>
-                <span id="wdRunningTotal" style="font-family:var(--wd-font-mono); font-size:14px; font-weight:700;">₹0</span>
-            </div>
-        </div>
 
-        <div class="wd-search-wrap">
-            <span class="material-symbols-outlined wd-search-icon">search</span>
-            <input type="text" id="wdMenuSearchInput" oninput="if(typeof filterWaiterMenu==='function')filterWaiterMenu(this.value);" placeholder="Search dishes (মেনু খুঁজুন)..." class="wd-search-input">
-        </div>
-
-        <div id="wdMenuList" class="wd-menu-list"></div>
-    </section>
-
-    <!-- TAB 2: CALLS -->
-    <section id="waiterTabCalls" style="display:none; flex-direction:column; gap:10px;">
-        <section id="directServiceSection" class="space-y-2.5 hidden">
-                <div class="flex justify-between items-center">
-                    <h2 class="font-serif font-bold text-lg text-blue-900 flex items-center gap-1.5">
-                        <span class="material-symbols-outlined text-blue-700">water_drop</span> Direct Pantry Tasks
-                    </h2>
-                    <span id="pantryCountBadge" class="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-full">0 Direct</span>
+            <div class="wd-target-card">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                        <span style="font-family:var(--wd-font-display); font-size:12.5px; font-weight:700; color:var(--wd-text); white-space:nowrap;">Target Table:</span>
+                        <select id="selectOrderTable" onchange="checkTableRunningOrders()" class="wd-target-select"></select>
+                    </div>
+                    <button type="button" onclick="openCartModal()" class="wd-cart-pill">
+                        <span class="material-symbols-outlined" style="font-size:14px; line-height:1;">shopping_bag</span>
+                        <span id="cartCountBadge">0 Items</span>
+                    </button>
                 </div>
-                <div id="directServiceContainer" class="space-y-2"></div>
+                <div id="runningTableInfoBar" class="wd-running-row hidden">
+                    <span style="display:inline-flex; align-items:center; gap:5px;">
+                        <span class="material-symbols-outlined" style="font-size:15px; color:var(--wd-primary);">bolt</span>
+                        <span>রানিং অর্ডার: <strong id="runningTableItemCount">0</strong> আইটেম</span>
+                    </span>
+                    <strong id="runningTableTotal" style="font-family:var(--wd-font-mono); font-size:14px; font-weight:700;">₹0</strong>
+                </div>
+            </div>
+
+            <div class="wd-search-wrap">
+                <span class="material-symbols-outlined wd-search-icon">search</span>
+                <input type="text" id="menuSearch" oninput="filterMenu()" placeholder="Search dishes (মেনু খুঁজুন)..." class="wd-search-input">
+            </div>
+
+            <div id="menuDishesList" class="wd-menu-list"></div>
         </section>
 
-        <section class="space-y-2.5">
-                <div class="flex justify-between items-center">
-                    <h2 class="font-serif font-bold text-xl" data-i18n="service_calls">Service Calls</h2>
-                    <span id="urgentBadge" class="bg-red-100 text-primary text-[11px] font-bold px-2.5 py-0.5 rounded-full">0 Urgent</span>
+        <!-- VIEW 2: CALLS, PANTRY & READY ORDERS -->
+        <section id="viewCalls" class="wd-tab-panel">
+            <section id="directServiceSection" class="space-y-2.5 hidden">
+                <div class="wd-section-hdr">
+                    <h2 class="wd-section-title">
+                        <span class="material-symbols-outlined" style="font-size:17px; color:var(--wd-tertiary);">local_cafe</span>
+                        <span>Direct Pantry Tasks</span>
+                    </h2>
+                    <span id="pantryCountBadge" class="wd-count-pill wd-pill-teal">0 Direct</span>
+                </div>
+                <div id="directServiceContainer" class="space-y-2"></div>
+            </section>
+
+            <section class="space-y-2.5">
+                <div class="wd-section-hdr">
+                    <h2 class="wd-section-title" data-i18n="service_calls">Service Calls</h2>
+                    <span id="urgentBadge" class="wd-count-pill wd-pill-error">0 Urgent</span>
                 </div>
                 <div id="serviceCallsContainer" class="space-y-2.5">
                     <div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-6 font-medium">No service calls.</div>
                 </div>
-        </section>
+            </section>
 
-        <section class="space-y-2.5">
-                <h2 class="font-serif font-bold text-xl" data-i18n="orders_ready">Orders Ready (খাবার প্রস্তুত)</h2>
+            <section class="space-y-2.5">
+                <div class="wd-section-hdr">
+                    <h2 class="wd-section-title" data-i18n="orders_ready">Orders Ready (খাবার প্রস্তুত)</h2>
+                </div>
                 <div id="ordersReadyContainer" class="space-y-2.5">
                     <div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-6 font-medium">No food ready for pickup.</div>
                 </div>
@@ -977,78 +1037,49 @@ html, body {
                     <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Recently Picked Up:</span>
                     <div id="recentPickupsList" class="space-y-1.5"></div>
                 </div>
+            </section>
         </section>
-    </section>
 
-    <!-- TAB 3: TABLES -->
-    <section id="waiterTabTables" style="display:none; flex-direction:column; gap:12px;">
-        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px;">
-            <div>
-                <h2 style="margin:0; font-family:var(--wd-font-display); font-size:21px; font-weight:800; letter-spacing:-0.02em; color:var(--wd-text);">Floor Table Directory</h2>
-                <p style="margin:3px 0 0; font-size:12px; color:var(--wd-muted); font-weight:500;">রানিং ও খালি টেবিলের লাইভ স্ট্যাটাস</p>
+        <!-- VIEW 3: FLOOR TABLE DIRECTORY -->
+        <section id="viewTables" class="wd-tab-panel">
+            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px;">
+                <div>
+                    <h2 style="margin:0; font-family:var(--wd-font-display); font-size:21px; font-weight:800; letter-spacing:-0.02em; color:var(--wd-text);" data-i18n="floor_directory">Floor Table Directory</h2>
+                    <p style="margin:3px 0 0; font-size:12px; color:var(--wd-muted); font-weight:500;">রানিং ও খালি টেবিলের লাইভ স্ট্যাটাস</p>
+                </div>
+                <span class="wd-count-pill wd-pill-rust" style="padding:7px 11px;">Tap to View/Pay</span>
             </div>
-            <span class="wd-count-pill wd-pill-rust" style="padding:7px 11px;">Tap to View/Pay</span>
+
+            <div class="wd-legend-bar">
+                <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-secondary);"></span>Free</span>
+                <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-tertiary);"></span>Running</span>
+                <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-primary);"></span>Bill Req</span>
+                <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-error);"></span>Dirty</span>
+            </div>
+
+            <div id="tableGrid" class="wd-table-grid"></div>
+        </section>
+
+    </main>
+
+    <!-- SINGLE FIXED 3-TAB BOTTOM NAVIGATION -->
+    <nav class="wd-bottom-nav">
+        <div class="wd-bottom-nav-inner">
+            <button type="button" id="wdNavMenu" onclick="switchWaiterTab('menu')" class="wd-nav-btn active">
+                <span class="material-symbols-outlined" style="font-size:20px;">menu_book</span>
+                <span data-i18n="nav_menu">Menu</span>
+            </button>
+            <button type="button" id="wdNavCalls" onclick="switchWaiterTab('calls')" class="wd-nav-btn">
+                <span class="material-symbols-outlined" style="font-size:20px;">notifications</span>
+                <span data-i18n="nav_calls">Calls</span>
+                <span id="wdCallsNavBadge" class="wd-nav-badge" style="display:none;">0</span>
+            </button>
+            <button type="button" id="wdNavTables" onclick="switchWaiterTab('tables')" class="wd-nav-btn">
+                <span class="material-symbols-outlined" style="font-size:20px;">table_restaurant</span>
+                <span data-i18n="nav_tables">Tables</span>
+            </button>
         </div>
-
-        <div class="wd-legend-bar">
-            <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-secondary);"></span>Free</span>
-            <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-tertiary);"></span>Running</span>
-            <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-primary);"></span>Bill Req</span>
-            <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-error);"></span>Dirty</span>
-        </div>
-
-        <div id="wdTablesGrid" class="wd-table-grid"></div>
-    </section>
-</main>
-
-<nav class="wd-bottom-nav">
-    <div class="wd-bottom-nav-inner">
-        <button type="button" id="wdNavMenu" onclick="switchWaiterTab('menu')" class="wd-nav-btn active">
-            <span class="material-symbols-outlined" style="font-size:20px;">menu_book</span>
-            <span>Menu</span>
-        </button>
-        <button type="button" id="wdNavCalls" onclick="switchWaiterTab('calls')" class="wd-nav-btn">
-            <span class="material-symbols-outlined" style="font-size:20px;">notifications</span>
-            <span>Calls</span>
-            <span id="wdCallsNavBadge" class="wd-nav-badge" style="display:none;">0</span>
-        </button>
-        <button type="button" id="wdNavTables" onclick="switchWaiterTab('tables')" class="wd-nav-btn">
-            <span class="material-symbols-outlined" style="font-size:20px;">table_restaurant</span>
-            <span>Tables</span>
-        </button>
-    </div>
-</nav>
-
-<!-- Split Tables Modal -->
-<div id="wdSplitModal" class="wd-modal-backdrop" onclick="if(event.target===this)closeWaiterSplitModal();">
-    <div class="wd-modal-card">
-        <div style="display:flex; align-items:center; justify-content:space-between;">
-            <h3 style="margin:0; font-family:var(--wd-font-display); font-size:17px; font-weight:800; color:var(--wd-text);">Split Table (টেবিল ভাগ করুন)</h3>
-            <button type="button" onclick="closeWaiterSplitModal()" style="border:none; background:none; font-size:22px; color:var(--wd-muted); cursor:pointer;">&times;</button>
-        </div>
-
-        <div>
-            <label style="display:block; font-size:12px; font-weight:700; margin-bottom:5px; color:var(--wd-text);">Select Main Table</label>
-            <select id="wdSplitParentSelect" class="wd-target-select" style="width:100%; height:40px;"></select>
-        </div>
-
-        <div>
-            <label style="display:block; font-size:12px; font-weight:700; margin-bottom:5px; color:var(--wd-text);">Split Count (Part A, B...)</label>
-            <select id="wdSplitCountSelect" class="wd-target-select" style="width:100%; height:40px;">
-                <option value="2">2 Parts (A, B)</option>
-                <option value="3">3 Parts (A, B, C)</option>
-                <option value="4">4 Parts (A, B, C, D)</option>
-            </select>
-        </div>
-
-        <div id="wdActiveSplitsList" style="display:flex; flex-direction:column; gap:6px; max-height:140px; overflow-y:auto;"></div>
-
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px;">
-            <button type="button" onclick="closeWaiterSplitModal()" style="height:42px; border-radius:11px; border:1px solid var(--wd-outline-variant); background:#FFFFFF; color:var(--wd-text); font-weight:700; font-size:12.5px; cursor:pointer;">Cancel</button>
-            <button type="button" onclick="confirmCreateSplitTable()" style="height:42px; border-radius:11px; border:none; background:var(--wd-primary); color:#FFFFFF; font-weight:700; font-size:12.5px; cursor:pointer;">Create Split</button>
-        </div>
-    </div>
-</div>
+    </nav>
 
     <!-- 1. TABLE DETAILS & RUNNING ORDER ACTION DIALOG -->
     <div id="tableActionModal" class="fixed inset-0 bg-black/65 z-50 hidden justify-center items-end sm:items-center p-3 sm:p-4 backdrop-blur-xs">
@@ -1061,7 +1092,6 @@ html, body {
                 <button type="button" onclick="closeTableActionModal()"><span class="material-symbols-outlined">close</span></button>
             </div>
 
-            <!-- LIVE FOOD ITEMS LIST -->
             <div id="tableModalRunningItemsList" class="space-y-2 overflow-y-auto flex-1 text-xs pr-1 divide-y divide-gray-100 max-h-56"></div>
 
             <div class="pt-2 border-t flex justify-between items-center text-xs font-bold">
@@ -1083,7 +1113,7 @@ html, body {
         </div>
     </div>
 
-    <!-- 2. TABLE SIDE LIVE UPI QR MODAL WITH PAYMENT SUCCESS ANIMATION -->
+    <!-- 2. TABLE SIDE LIVE UPI QR MODAL -->
     <div id="waiterTableQrModal" class="fixed inset-0 bg-black/75 z-50 hidden justify-center items-center p-4 backdrop-blur-md">
         <div id="waiterQrCard" class="bg-card rounded-3xl p-6 max-w-sm w-full border border-border-ui shadow-2xl text-center space-y-4">
             <div id="qrNormalView" class="space-y-4">
@@ -1091,9 +1121,9 @@ html, body {
                     <span id="qrModalTableBadge" class="text-xs font-bold text-primary bg-primary/10 px-3 py-1 rounded-full uppercase">Table 1</span>
                     <button type="button" onclick="closeWaiterTableQrModal()"><span class="material-symbols-outlined text-sm">close</span></button>
                 </div>
-               
+
                 <div class="space-y-1">
-                    <span class="text-[11px] font-bold text-secondary bg-secondary/10 px-3 py-1 rounded-full">Scan & Pay at Table</span>
+                    <span class="text-[11px] font-bold text-secondary bg-secondary/10 px-3 py-1 rounded-full">Scan &amp; Pay at Table</span>
                     <h3 id="waiterQrAmountDisplay" class="font-display font-extrabold text-3xl text-primary mt-2">₹0</h3>
                 </div>
 
@@ -1105,7 +1135,7 @@ html, body {
 
                 <div class="space-y-2 pt-1">
                     <button type="button" onclick="confirmPaymentReceivedByWaiter()" class="w-full py-3 bg-secondary hover:bg-secondary/90 text-white rounded-2xl font-bold text-xs shadow-md active:scale-95 flex items-center justify-center gap-1.5">
-                        <span class="material-symbols-outlined text-base">verified</span> Verify & Complete Payment
+                        <span class="material-symbols-outlined text-base">verified</span> Verify &amp; Complete Payment
                     </button>
                     <button type="button" onclick="closeWaiterTableQrModal()" class="w-full py-2 bg-gray-100 text-gray-600 rounded-xl font-bold text-xs">
                         Cancel
@@ -1213,86 +1243,9 @@ html, body {
             </button>
         </div>
         <button type="button" onclick="logoutDevice()" class="w-full py-3 rounded-xl bg-red-50 text-red-700 font-bold text-xs">
-            Release Slot & Logout
+            Release Slot &amp; Logout
         </button>
     </aside>
-
-    <!-- 3 MAIN WORKSPACE VIEWS -->
-    <main class="max-w-md mx-auto w-full flex-1 px-4 py-4 space-y-5">
-        <!-- VIEW 2: DEDICATED TABLE STATUS -->
-        <div id="viewTables" class="space-y-4 hidden">
-            <div class="flex justify-between items-center border-b pb-2">
-                <div>
-                    <h2 class="font-serif font-bold text-xl text-gray-900" data-i18n="floor_directory">Floor Table Directory</h2>
-                    <p class="text-[11px] text-gray-500">রানিং ও খালি টেবিলের লাইভ স্ট্যাটাস</p>
-                </div>
-                <span class="text-[10px] font-bold bg-primary/10 text-primary px-2.5 py-1 rounded-lg">Tap to View/Pay</span>
-            </div>
-
-            <div class="flex gap-2 flex-wrap text-[10px] font-bold p-2.5 bg-white border border-border-ui rounded-2xl shadow-2xs justify-around">
-                <span class="flex items-center gap-1 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Free</span>
-                <span class="flex items-center gap-1 text-blue-700"><span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span> Running</span>
-                <span class="flex items-center gap-1 text-amber-700"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Bill Req</span>
-                <span class="flex items-center gap-1 text-red-600"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> Dirty</span>
-            </div>
-
-            <div id="tableGrid" class="grid grid-cols-4 gap-2.5"></div>
-        </div>
-
-        <!-- VIEW 3: MENU & ORDER PUNCH VIEW -->
-        <div id="viewMenu" class="space-y-4 hidden">
-            <div class="bg-gradient-to-r from-primary to-primary-container p-3.5 rounded-2xl text-white flex items-center justify-between shadow-md">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
-                        <span class="material-symbols-outlined text-lg">mic</span>
-                    </div>
-                    <div>
-                        <h4 class="font-bold text-xs">AI Voice-to-Order</h4>
-                        <p class="text-[10px] text-white/80" id="voiceStatusText">Press to speak order...</p>
-                    </div>
-                </div>
-                <button type="button" id="btnVoiceMic" onclick="startVoiceRecognition()" class="px-3.5 py-1.5 bg-white text-primary rounded-xl text-xs font-bold shadow-xs active:scale-95 flex items-center gap-1">
-                    <span class="material-symbols-outlined text-sm">record_voice_over</span> Speak
-                </button>
-            </div>
-
-            <div class="bg-card p-3.5 rounded-2xl border border-border-ui space-y-2 shadow-xs">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <label class="text-xs font-bold">Target Table:</label>
-                        <select id="selectOrderTable" onchange="checkTableRunningOrders()" class="px-3 py-1 bg-surface border rounded-xl text-xs font-bold text-primary"></select>
-                    </div>
-                    <button type="button" onclick="openCartModal()" class="px-3.5 py-1.5 bg-primary text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95">
-                        <span class="material-symbols-outlined text-sm">shopping_bag</span>
-                        <span id="cartCountBadge">0 Items</span>
-                    </button>
-                </div>
-                <div id="runningTableInfoBar" class="hidden text-[11px] p-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 flex justify-between items-center font-medium">
-                    <span>⚡ রানিং অর্ডার: <strong id="runningTableItemCount">0</strong> আইটেম</span>
-                    <strong id="runningTableTotal">₹0</strong>
-                </div>
-            </div>
-
-            <input type="text" id="menuSearch" onkeyup="filterMenu()" placeholder="Search dishes (মেনু খুঁজুন)..." class="w-full px-4 py-2.5 bg-card border border-border-ui rounded-xl text-xs outline-none shadow-xs">
-            <div id="menuDishesList" class="space-y-2.5 max-h-[440px] overflow-y-auto pr-1"></div>
-        </div>
-    </main>
-
-    <!-- 3-TAB BOTTOM NAVIGATION -->
-    <nav class="fixed bottom-0 left-0 w-full z-40 bg-card border-t border-border-ui flex justify-around items-center px-4 py-2 max-w-md mx-auto right-0 shadow-lg">
-        <button type="button" onclick="switchNav('menu', this)" class="nav-tab flex flex-col items-center gap-1 text-gray-500 active:scale-95 transition-all">
-            <span class="material-symbols-outlined text-xl">menu_book</span>
-            <span class="text-[10px] font-bold" data-i18n="nav_menu">Menu</span>
-        </button>
-        <button type="button" onclick="switchNav('calls', this)" class="nav-tab active flex flex-col items-center gap-1 text-white bg-primary px-4 py-1 rounded-2xl shadow-md transition-all">
-            <span class="material-symbols-outlined text-xl icon-fill">notifications</span>
-            <span class="text-[10px] font-bold" data-i18n="nav_calls">Calls</span>
-        </button>
-        <button type="button" onclick="switchNav('tables', this)" class="nav-tab flex flex-col items-center gap-1 text-gray-500 active:scale-95 transition-all">
-            <span class="material-symbols-outlined text-xl">table_restaurant</span>
-            <span class="text-[10px] font-bold" data-i18n="nav_tables">Tables</span>
-        </button>
-    </nav>
 
     <!-- CART MODAL -->
     <div id="cartModal" class="fixed inset-0 bg-black/60 z-50 hidden justify-center items-center p-4 backdrop-blur-xs">
@@ -1320,7 +1273,7 @@ html, body {
         </div>
     </div>
 
-    <!-- TABLE SPLIT MANAGER MODAL -->
+    <!-- ORIGINAL TABLE SPLIT MANAGER MODAL (Single Copy) -->
     <div id="tableSplitManagerModal" class="fixed inset-0 bg-black/60 z-50 hidden justify-center items-center p-4 backdrop-blur-xs">
         <div class="bg-card rounded-3xl p-5 max-w-sm w-full border border-border-ui space-y-4 shadow-2xl">
             <div class="flex justify-between items-center border-b pb-2">
@@ -1375,6 +1328,10 @@ html, body {
         let myDeviceId = localStorage.getItem('CV_WAITER_DEV_ID') || null;
         let currentModalActiveTable = null;
         let staffBranding = { name: "OrderTrack", upi: "restaurant@okaxis" };
+        const OVERSTAY_LIMIT_MINS = 30;
+        const STAFF_ROLE = 'waiter'; // Waiter page-e 'waiter', Kitchen-e 'kitchen', Billing-e 'billing' likhben
+        const STAFF_SESSION_KEY = `OT_STAFF_SESSION_${STAFF_ROLE}`;
+        const STAFF_DEVICE_UID_KEY = 'OT_STAFF_DEVICE_UID';
 
         // LANGUAGE DICTIONARY
         const i18nTexts = {
@@ -2106,7 +2063,7 @@ function isDirectPantryItem(name, category) {
         }
 
         // 3. TABLE GRID WITH COLOR-CODING
-      const OVERSTAY_LIMIT_MINS = 30;
+      
 let overstayNotifiedMap = {}; // ek seating-e bar-bar spam bondho korbe
 
 function normalizeTableKey(v) {
@@ -2813,9 +2770,7 @@ if (!window._waiterTableTimerStarted) {
         // ============================================================
         // Staff Device Session Tracker & Admin Force-Logout Guard
         // ============================================================
-        const STAFF_ROLE = 'waiter'; // Waiter page-e 'waiter', Kitchen-e 'kitchen', Billing-e 'billing' likhben
-        const STAFF_SESSION_KEY = `OT_STAFF_SESSION_${STAFF_ROLE}`;
-        const STAFF_DEVICE_UID_KEY = 'OT_STAFF_DEVICE_UID';
+        
 
         function getOrCreateStaffDeviceId() {
             let uid = localStorage.getItem(STAFF_DEVICE_UID_KEY);
@@ -2933,19 +2888,34 @@ if (!window._waiterTableTimerStarted) {
 
 function switchWaiterTab(tabName) {
     const map = {
-        menu:   { sec: 'waiterTabMenu',   btn: 'wdNavMenu' },
-        calls:  { sec: 'waiterTabCalls',  btn: 'wdNavCalls' },
-        tables: { sec: 'waiterTabTables', btn: 'wdNavTables' }
+        menu:   { sec: 'viewMenu',   btn: 'wdNavMenu' },
+        calls:  { sec: 'viewCalls',  btn: 'wdNavCalls' },
+        tables: { sec: 'viewTables', btn: 'wdNavTables' }
     };
 
     Object.entries(map).forEach(([key, ids]) => {
         const secEl = document.getElementById(ids.sec);
         const btnEl = document.getElementById(ids.btn);
         const isActive = key === tabName;
-        if (secEl) secEl.style.display = isActive ? 'flex' : 'none';
+        if (secEl) {
+            secEl.classList.toggle('active-tab', isActive);
+            secEl.classList.toggle('hidden', !isActive);
+        }
         if (btnEl) btnEl.classList.toggle('active', isActive);
     });
+
+    if (tabName === 'tables' && typeof renderTableGrid === 'function') {
+        try { renderTableGrid(); } catch (err) { console.error(err); }
+    }
 }
+
+window.switchNav = function (tabName) {
+    switchWaiterTab(tabName);
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    switchWaiterTab('menu');
+});
 
 function getWaiterTableVisual(tbl) {
     const rawStatus = String(tbl?.status || tbl?.table_status || 'free').trim().toLowerCase();
@@ -3273,6 +3243,73 @@ function removeSplitTable(splitName) {
 
     renderActiveSplitsInModal();
     if (typeof fetchWaiterTables === 'function') fetchWaiterTables();
+}
+
+function switchWaiterTab(tabName) {
+    const map = {
+        menu:   { sec: 'viewMenu',   btn: 'wdNavMenu' },
+        calls:  { sec: 'viewCalls',  btn: 'wdNavCalls' },
+        tables: { sec: 'viewTables', btn: 'wdNavTables' }
+    };
+
+    Object.entries(map).forEach(([key, ids]) => {
+        const secEl = document.getElementById(ids.sec);
+        const btnEl = document.getElementById(ids.btn);
+        const isActive = key === tabName;
+        if (secEl) {
+            secEl.classList.toggle('active-tab', isActive);
+            secEl.classList.toggle('hidden', !isActive);
+        }
+        if (btnEl) btnEl.classList.toggle('active', isActive);
+    });
+
+    if (tabName === 'tables' && typeof renderTableGrid === 'function') {
+        try { renderTableGrid(); } catch (err) { console.error(err); }
+    }
+}
+
+window.switchNav = function (tabName) {
+    switchWaiterTab(tabName);
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    switchWaiterTab('menu');
+});
+
+function openWaiterSplitSafe() {
+    const knownFns = [
+        window.openTableSplitManagerModal,
+        window.openSplitManagerModal,
+        window.openSplitTableModal,
+        window.openSplitModal
+    ];
+    for (const fn of knownFns) {
+        if (typeof fn === 'function') {
+            fn();
+            return;
+        }
+    }
+
+    const modal = document.getElementById('tableSplitManagerModal');
+    if (!modal) return;
+
+    const baseSel = document.getElementById('splitBaseTableSelect');
+    const orderSel = document.getElementById('selectOrderTable');
+    if (baseSel && orderSel && baseSel.options.length === 0) {
+        const seen = new Set();
+        Array.from(orderSel.options).forEach(o => {
+            const clean = String(o.value || '').replace(/[A-Z]$/i, '').trim();
+            if (!clean || seen.has(clean)) return;
+            seen.add(clean);
+            const opt = document.createElement('option');
+            opt.value = clean;
+            opt.textContent = `Table ${clean}`;
+            baseSel.appendChild(opt);
+        });
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
 }
     </script>
 </body>
