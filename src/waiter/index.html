@@ -48,6 +48,7 @@
     </script>
     <style>
         :root {
+    /* Exact Stitch Colors */
     --wd-primary: #973311;
     --wd-primary-hover: #7c280c;
     --wd-primary-pill: #F9E0D7;
@@ -61,7 +62,7 @@
     --wd-surface-low: #FAEBE5;
     --wd-outline: #8A7269;
     --wd-outline-variant: #DFC8BF;
-    --wd-divider: #EFE0D9;
+    --wd-divider: #E5CFC6;
     --wd-error: #B31D1D;
     --wd-error-soft: #FFDAD6;
     --wd-dirty-bg: #FFEBEA;
@@ -69,12 +70,15 @@
     --wd-text: #2F2420;
     --wd-muted: #6E5B54;
 
+    /* Stitch Fonts + Bangla Fallback */
     --wd-font-display: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, sans-serif;
     --wd-font-body: 'Instrument Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
     --wd-font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
-* { box-sizing: border-box; }
+*, *::before, *::after {
+    box-sizing: border-box;
+}
 
 html, body {
     background-color: var(--wd-surface) !important;
@@ -82,15 +86,21 @@ html, body {
     font-family: var(--wd-font-body) !important;
     -webkit-font-smoothing: antialiased;
     margin: 0;
+    padding: 0;
+    width: 100%;
+    overflow-x: clip;
 }
 
-/* Sticky Top Header */
+/* =========================
+   STICKY TOP HEADER
+   ========================= */
 .wd-header {
     position: sticky;
     top: 0;
     z-index: 40;
     background-color: var(--wd-surface-lowest) !important;
     border-bottom: 1px solid var(--wd-outline-variant) !important;
+    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.04);
 }
 
 .wd-header-inner {
@@ -140,6 +150,7 @@ html, body {
     font-weight: 700 !important;
     cursor: pointer;
     line-height: 1.1;
+    flex-shrink: 0;
 }
 
 .wd-split-btn {
@@ -157,6 +168,7 @@ html, body {
     cursor: pointer;
     white-space: nowrap;
     line-height: 1;
+    flex-shrink: 0;
 }
 .wd-split-btn:hover { background-color: var(--wd-primary-hover) !important; }
 .wd-split-btn:active { transform: scale(0.96); }
@@ -171,19 +183,44 @@ html, body {
     font-weight: 700 !important;
     line-height: 1;
     white-space: nowrap;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
 }
 
-/* Main Content Wrap (space for fixed bottom nav) */
+/* =========================
+   MAIN LAYOUT & TABS
+   ========================= */
 .wd-main {
+    width: 100%;
     max-width: 1120px;
     margin: 0 auto;
-    padding: 12px 12px calc(88px + env(safe-area-inset-bottom));
+    padding: 12px 12px calc(90px + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
     gap: 12px;
+    overflow-x: hidden;
 }
 
-/* Tab 1: Menu View */
+.wd-tab-panel {
+    display: none !important;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    overflow-x: hidden;
+}
+
+.wd-tab-panel.active-tab {
+    display: flex !important;
+}
+
+#directServiceSection.hidden {
+    display: none !important;
+}
+
+/* =========================
+   TAB 1: MENU VIEW
+   ========================= */
 .wd-voice-banner {
     background-color: var(--wd-primary) !important;
     color: #FFFFFF !important;
@@ -196,11 +233,21 @@ html, body {
     box-shadow: 0 3px 10px rgba(151, 51, 17, 0.22);
 }
 
+.wd-voice-banner p {
+    color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+
+.wd-voice-banner p + p {
+    color: rgba(255, 255, 255, 0.92) !important;
+}
+
 .wd-voice-mic {
     width: 40px;
     height: 40px;
     border-radius: 9999px;
     background-color: rgba(255, 255, 255, 0.16);
+    color: #FFFFFF !important;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -220,8 +267,10 @@ html, body {
     align-items: center;
     gap: 5px;
     flex-shrink: 0;
+    white-space: nowrap;
     cursor: pointer;
 }
+.wd-speak-btn:active { transform: scale(0.96); }
 
 .wd-target-card {
     background-color: var(--wd-surface-low) !important;
@@ -256,16 +305,17 @@ html, body {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 6px 10px;
+    padding: 6px 11px;
     border-radius: 9999px;
-    background-color: var(--wd-primary-pill) !important;
+    background-color: var(--wd-surface) !important;
+    border: 1px solid #EBD3C9 !important;
     color: var(--wd-primary) !important;
     font-family: var(--wd-font-display) !important;
     font-size: 11px !important;
     font-weight: 700 !important;
-    border: none;
     cursor: pointer;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .wd-running-row {
@@ -273,7 +323,7 @@ html, body {
     align-items: center;
     justify-content: space-between;
     padding-top: 9px;
-    border-top: 1px solid var(--wd-divider);
+    border-top: 1px solid var(--wd-divider) !important;
     font-size: 12.5px;
     font-weight: 700;
     color: var(--wd-text);
@@ -281,6 +331,7 @@ html, body {
 
 .wd-search-wrap {
     position: relative;
+    width: 100%;
 }
 
 .wd-search-icon {
@@ -288,14 +339,14 @@ html, body {
     left: 12px;
     top: 50%;
     transform: translateY(-50%);
-    color: var(--wd-outline);
+    color: var(--wd-outline) !important;
     font-size: 18px !important;
     pointer-events: none;
 }
 
 .wd-search-input {
     width: 100%;
-    height: 44px;
+    height: 44px !important;
     padding: 0 14px 0 40px !important;
     border-radius: 12px !important;
     background-color: var(--wd-surface-lowest) !important;
@@ -303,35 +354,46 @@ html, body {
     color: var(--wd-text) !important;
     font-family: var(--wd-font-body) !important;
     font-size: 13px !important;
+    box-shadow: 0 1px 3px rgba(47, 36, 32, 0.04) !important;
     outline: none !important;
+}
+.wd-search-input::placeholder {
+    color: var(--wd-outline) !important;
 }
 .wd-search-input:focus {
     border-color: var(--wd-primary) !important;
-    box-shadow: 0 0 0 2px rgba(151, 51, 17, 0.12) !important;
+    box-shadow: 0 0 0 2px rgba(151, 51, 17, 0.14) !important;
 }
 
-.wd-menu-list {
+/* Dish List & Cards (supports both new .wd-dish-card & legacy JS rows) */
+.wd-menu-list,
+#wdMenuList {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    width: 100%;
 }
 
-.wd-dish-card {
+.wd-dish-card,
+#wdMenuList > div:has(button) {
+    width: 100% !important;
     background-color: var(--wd-surface-lowest) !important;
     border: 1px solid var(--wd-outline-variant) !important;
-    border-radius: 15px;
-    padding: 13px 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.03);
+    border-radius: 15px !important;
+    padding: 13px 14px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.04) !important;
 }
 
+/* Proper Bordered Veg / Non-Veg Square + Inner Dot */
 .wd-veg-mark {
-    width: 15px;
-    height: 15px;
+    width: 16px;
+    height: 16px;
     border-radius: 3px;
+    background-color: #FFFFFF;
     border: 1.6px solid var(--wd-secondary);
     display: inline-flex;
     align-items: center;
@@ -347,9 +409,10 @@ html, body {
 }
 
 .wd-nonveg-mark {
-    width: 15px;
-    height: 15px;
+    width: 16px;
+    height: 16px;
     border-radius: 3px;
+    background-color: #FFFFFF;
     border: 1.6px solid var(--wd-error);
     display: inline-flex;
     align-items: center;
@@ -366,11 +429,11 @@ html, body {
 
 .wd-dish-name {
     font-family: var(--wd-font-display) !important;
-    font-size: 14px !important;
+    font-size: 14.5px !important;
     font-weight: 700 !important;
     color: var(--wd-text) !important;
-    margin: 0;
-    line-height: 1.25;
+    margin: 0 !important;
+    line-height: 1.25 !important;
 }
 
 .wd-dish-price {
@@ -378,117 +441,296 @@ html, body {
     font-size: 12.5px !important;
     font-weight: 600 !important;
     color: var(--wd-muted) !important;
-    margin: 4px 0 0;
+    margin: 4px 0 0 !important;
 }
 
-.wd-plus-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: 9999px;
+/* Soft Blush Circular "+" Button (overrides old solid maroon!) */
+.wd-plus-btn,
+#wdMenuList > div:has(button) button {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    padding: 0 !important;
+    border-radius: 9999px !important;
     border: 1px solid var(--wd-outline-variant) !important;
     background-color: var(--wd-surface-low) !important;
     color: var(--wd-primary) !important;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 20px;
-    font-weight: 600;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-family: var(--wd-font-display) !important;
+    font-size: 20px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    box-shadow: none !important;
     cursor: pointer;
-    flex-shrink: 0;
+    flex-shrink: 0 !important;
 }
-.wd-plus-btn:hover { background-color: var(--wd-primary-pill) !important; }
-.wd-plus-btn:active { transform: scale(0.94); }
+.wd-plus-btn:hover,
+#wdMenuList > div:has(button) button:hover {
+    background-color: var(--wd-primary-pill) !important;
+}
+.wd-plus-btn:active,
+#wdMenuList > div:has(button) button:active {
+    transform: scale(0.94);
+}
 
-/* Tab 2: Calls View */
-.wd-section-hdr {
+/* =========================
+   TAB 2: CALLS VIEW (375px Safe)
+   ========================= */
+#waiterTabCalls,
+#directServiceSection,
+#directServiceContainer,
+#serviceCallsContainer,
+#ordersReadyContainer {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+}
+
+#directServiceContainer,
+#serviceCallsContainer,
+#ordersReadyContainer {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: 8px;
-    margin: 6px 0 8px;
 }
 
-.wd-section-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+.wd-section-hdr,
+#directServiceSection > div:first-child,
+.wd-service-wrap > div:first-child,
+.wd-ready-wrap > div:first-child {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 6px 0 8px !important;
+}
+
+.wd-section-title,
+#waiterTabCalls h2 {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
     font-family: var(--wd-font-display) !important;
     font-size: 14px !important;
     font-weight: 700 !important;
+    letter-spacing: -0.01em;
     color: var(--wd-text) !important;
-    margin: 0;
+    margin: 0 !important;
+    min-width: 0 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
 }
 
-.wd-count-pill {
-    padding: 4px 10px;
-    border-radius: 9999px;
+.wd-count-pill,
+#pantryCountBadge,
+#urgentBadge,
+#readyCountBadge {
+    padding: 4px 10px !important;
+    border-radius: 9999px !important;
     font-family: var(--wd-font-mono) !important;
     font-size: 10.5px !important;
     font-weight: 700 !important;
-    line-height: 1;
-    white-space: nowrap;
+    line-height: 1.1 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
 }
-.wd-pill-teal  { background-color: var(--wd-tertiary-soft) !important; color: var(--wd-tertiary) !important; }
-.wd-pill-error { background-color: var(--wd-error-soft) !important; color: var(--wd-error) !important; }
-.wd-pill-mint  { background-color: var(--wd-secondary-container) !important; color: #024a36 !important; }
-.wd-pill-rust  { background-color: var(--wd-primary-pill) !important; color: var(--wd-primary) !important; }
 
-.wd-task-card {
+.wd-pill-teal,  #pantryCountBadge { background-color: var(--wd-tertiary-soft) !important; color: var(--wd-tertiary) !important; }
+.wd-pill-error, #urgentBadge      { background-color: var(--wd-error-soft) !important; color: var(--wd-error) !important; }
+.wd-pill-mint,  #readyCountBadge  { background-color: var(--wd-secondary-container) !important; color: #024a36 !important; }
+.wd-pill-rust                     { background-color: var(--wd-primary-pill) !important; color: var(--wd-primary) !important; }
+
+/* Unified Calls Card (both new .wd-calls-card & legacy generated rows) */
+.wd-calls-card,
+#directServiceContainer > div:has(button),
+#serviceCallsContainer > div:has(button),
+#ordersReadyContainer > div:has(button) {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
     background-color: var(--wd-surface-lowest) !important;
     border: 1px solid var(--wd-outline-variant) !important;
-    border-radius: 15px;
-    padding: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 8px;
-    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.03);
+    border-radius: 15px !important;
+    padding: 11px 12px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.04) !important;
+    overflow: hidden !important;
 }
 
-.wd-task-icon {
+.wd-calls-left,
+#directServiceContainer > div:has(button) > div:first-child,
+#serviceCallsContainer > div:has(button) > div:first-child,
+#ordersReadyContainer > div:has(button) > div:first-child {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+}
+
+.wd-calls-body,
+#directServiceContainer > div:has(button) > div:first-child > div:last-child:not(:first-child),
+#serviceCallsContainer > div:has(button) > div:first-child > div:last-child:not(:first-child),
+#ordersReadyContainer > div:has(button) > div:first-child > div:last-child:not(:first-child) {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+}
+
+/* Calls Icon Boxes */
+.wd-calls-icon {
     width: 38px;
     height: 38px;
-    border-radius: 10px;
-    display: flex;
+    min-width: 38px;
+    border-radius: 11px;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
-.wd-icon-pantry { background-color: var(--wd-surface-low); color: var(--wd-tertiary); }
-.wd-icon-urgent { background-color: var(--wd-error-soft); color: var(--wd-error); }
-.wd-icon-ready  { background-color: var(--wd-secondary-container); color: var(--wd-secondary); }
 
-.wd-tbadge {
-    padding: 2px 7px;
-    border-radius: 9999px;
-    font-family: var(--wd-font-mono) !important;
-    font-size: 10.5px !important;
-    font-weight: 700 !important;
-    flex-shrink: 0;
+.wd-calls-icon-pantry { background-color: var(--wd-surface-low) !important; color: var(--wd-tertiary) !important; }
+.wd-calls-icon-urgent { background-color: var(--wd-error-soft) !important; color: var(--wd-error) !important; }
+.wd-calls-icon-ready  { background-color: var(--wd-secondary-container) !important; color: var(--wd-secondary) !important; }
+
+/* Legacy Icon Box Color Overrides (never touches action buttons) */
+#directServiceContainer > div:has(button) [class*="bg-blue-"]:not(button),
+#directServiceContainer > div:has(button) [class*="bg-sky-"]:not(button) {
+    background-color: var(--wd-surface-low) !important;
+    color: var(--wd-tertiary) !important;
+    border-radius: 11px !important;
+    flex-shrink: 0 !important;
 }
-.wd-tbadge-pantry { background-color: var(--wd-surface-low); color: var(--wd-primary); }
-.wd-tbadge-urgent { background-color: var(--wd-error-soft); color: var(--wd-error); }
-.wd-tbadge-ready  { background-color: var(--wd-secondary-container); color: #024a36; }
+#serviceCallsContainer > div:has(button) [class*="bg-purple-"]:not(button),
+#serviceCallsContainer > div:has(button) [class*="bg-red-"]:not(button),
+#serviceCallsContainer > div:has(button) [class*="bg-rose-"]:not(button) {
+    background-color: var(--wd-error-soft) !important;
+    color: var(--wd-error) !important;
+    border-radius: 11px !important;
+    flex-shrink: 0 !important;
+}
+#ordersReadyContainer > div:has(button) [class*="bg-emerald-"]:not(button),
+#ordersReadyContainer > div:has(button) [class*="bg-green-"]:not(button),
+#ordersReadyContainer > div:has(button) [class*="bg-teal-"]:not(button) {
+    background-color: var(--wd-secondary-container) !important;
+    color: var(--wd-secondary) !important;
+    border-radius: 11px !important;
+    flex-shrink: 0 !important;
+}
 
-.wd-action-pill {
+/* Prevent T-1 / T-2 badge from ever wrapping onto 2 lines */
+.wd-calls-tbadge,
+#directServiceContainer span[class*="rounded"],
+#serviceCallsContainer span[class*="rounded"],
+#ordersReadyContainer span[class*="rounded"] {
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 2px 7px !important;
+    border-radius: 9999px !important;
+    font-family: var(--wd-font-mono) !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+.wd-calls-tbadge-pantry, #directServiceContainer span[class*="rounded"] { background-color: var(--wd-surface-low) !important; color: var(--wd-primary) !important; }
+.wd-calls-tbadge-urgent, #serviceCallsContainer span[class*="rounded"]  { background-color: var(--wd-error-soft) !important; color: var(--wd-error) !important; }
+.wd-calls-tbadge-ready,  #ordersReadyContainer span[class*="rounded"]   { background-color: var(--wd-secondary-container) !important; color: #024a36 !important; }
+
+.wd-calls-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.wd-calls-title,
+#directServiceContainer > div:has(button) h3,
+#serviceCallsContainer > div:has(button) h3,
+#ordersReadyContainer > div:has(button) h3 {
+    margin: 0 !important;
+    flex: 1 1 0%;
+    min-width: 0 !important;
+    font-family: var(--wd-font-display) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: var(--wd-text) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.wd-calls-sub,
+#directServiceContainer > div:has(button) p,
+#serviceCallsContainer > div:has(button) p,
+#ordersReadyContainer > div:has(button) p {
+    margin: 2px 0 0 !important;
+    font-family: var(--wd-font-body) !important;
+    font-size: 11px !important;
+    font-weight: 500 !important;
+    color: var(--wd-muted) !important;
+    line-height: 1.3 !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+/* Exact Stitch Action Buttons (Delivered = #005C7A, Attend = #973311, Pickup = #036C4F) */
+.wd-calls-btn,
+#directServiceContainer button,
+#serviceCallsContainer button,
+#ordersReadyContainer button {
     border: none !important;
-    border-radius: 9999px;
-    padding: 8px 14px;
+    border-radius: 9999px !important;
+    padding: 8px 13px !important;
     font-family: var(--wd-font-display) !important;
     font-size: 11.5px !important;
     font-weight: 700 !important;
+    line-height: 1 !important;
     color: #FFFFFF !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
     cursor: pointer;
-    flex-shrink: 0;
-    white-space: nowrap;
 }
-.wd-action-pill:active { transform: scale(0.95); }
-.wd-btn-delivered { background-color: var(--wd-tertiary) !important; }
-.wd-btn-attend    { background-color: var(--wd-primary) !important; }
-.wd-btn-pickup    { background-color: var(--wd-secondary) !important; }
+.wd-calls-btn:active,
+#directServiceContainer button:active,
+#serviceCallsContainer button:active,
+#ordersReadyContainer button:active {
+    transform: scale(0.95);
+}
 
-/* Tab 3: Floor Table Directory & 5 Status Colors */
+.wd-calls-btn-pantry, #directServiceContainer button { background-color: var(--wd-tertiary) !important; }
+.wd-calls-btn-attend, #serviceCallsContainer button  { background-color: var(--wd-primary) !important; }
+.wd-calls-btn-pickup, #ordersReadyContainer button   { background-color: var(--wd-secondary) !important; }
+
+.wd-calls-empty {
+    background-color: var(--wd-surface-lowest);
+    border: 1px solid var(--wd-outline-variant);
+    border-radius: 15px;
+    padding: 20px 14px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--wd-muted);
+}
+
+/* =========================
+   TAB 3: FLOOR TABLE DIRECTORY
+   ========================= */
 .wd-legend-bar {
     background-color: var(--wd-surface-lowest) !important;
     border: 1px solid var(--wd-outline-variant) !important;
@@ -541,7 +783,7 @@ html, body {
 }
 .wd-table-card:active { transform: scale(0.97); }
 
-/* 5 Status Themes matching Stitch Screenshot */
+/* 5 Status Themes */
 .wd-table-free {
     background-color: var(--wd-surface-lowest) !important;
     border: 1px solid var(--wd-outline-variant) !important;
@@ -573,7 +815,7 @@ html, body {
 
 .wd-table-dirty {
     background-color: var(--wd-dirty-bg) !important;
-    border: 1.6px solid #D9534F !important;
+    border: 1.6px solid var(--wd-error) !important;
 }
 .wd-table-dirty .wd-t-title,
 .wd-table-dirty .wd-t-status,
@@ -617,7 +859,9 @@ html, body {
 .wd-tpill-rust { background-color: var(--wd-primary) !important; }
 .wd-tpill-mint { background-color: var(--wd-secondary) !important; }
 
-/* Fixed Bottom Navigation */
+/* =========================
+   FIXED BOTTOM NAV
+   ========================= */
 .wd-bottom-nav {
     position: fixed;
     left: 0;
@@ -681,7 +925,9 @@ html, body {
     justify-content: center;
 }
 
-/* Split Modal */
+/* =========================
+   SPLIT TABLES MODAL
+   ========================= */
 .wd-modal-backdrop {
     position: fixed;
     inset: 0;
@@ -707,157 +953,25 @@ html, body {
     gap: 12px;
 }
 
+/* =========================
+   RESPONSIVE GRID
+   ========================= */
 @media (min-width: 640px) {
-    .wd-menu-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .wd-table-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .wd-menu-list, #wdMenuList {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+    .wd-table-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+    }
 }
 @media (min-width: 1024px) {
-    .wd-table-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-}
-
-/* Tab Panel Visibility Fix */
-.wd-tab-panel {
-    display: none !important;
-    flex-direction: column;
-    gap: 12px;
-}
-.wd-tab-panel.active-tab {
-    display: flex !important;
-}
-#directServiceSection.hidden {
-    display: none !important;
-}
-
-/* Calls Tab Headings (remove serif font) */
-#waiterTabCalls h2,
-.wd-service-wrap h2,
-.wd-ready-wrap h2 {
-    font-family: var(--wd-font-display) !important;
-    font-size: 14px !important;
-    font-weight: 700 !important;
-    color: var(--wd-text) !important;
-    letter-spacing: -0.01em;
-}
-
-/* Direct Pantry Tasks (Stitch Teal #005C7A & white card) */
-#pantryCountBadge {
-    background-color: var(--wd-tertiary-soft) !important;
-    color: var(--wd-tertiary) !important;
-    font-family: var(--wd-font-mono) !important;
-    font-size: 10.5px !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-}
-
-#waiterTabCalls #directServiceContainer > div {
-    background-color: var(--wd-surface-lowest) !important;
-    border: 1px solid var(--wd-outline-variant) !important;
-    border-radius: 15px !important;
-    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.03) !important;
-}
-
-/* Icon box & glyph (excludes button so Delivered stays solid teal) */
-#waiterTabCalls #directServiceContainer > div [class*="bg-blue-"]:not(button),
-#waiterTabCalls #directServiceContainer > div [class*="bg-sky-"]:not(button) {
-    background-color: var(--wd-surface-low) !important;
-    color: var(--wd-tertiary) !important;
-}
-
-#waiterTabCalls #directServiceContainer > div [class*="bg-blue-"]:not(button) .material-symbols-outlined,
-#waiterTabCalls #directServiceContainer > div [class*="bg-sky-"]:not(button) .material-symbols-outlined {
-    background-color: transparent !important;
-    color: var(--wd-tertiary) !important;
-}
-
-#waiterTabCalls #directServiceContainer button {
-    background-color: var(--wd-tertiary) !important;
-    color: #FFFFFF !important;
-    border: none !important;
-    border-radius: 9999px !important;
-    padding: 8px 14px !important;
-    font-family: var(--wd-font-display) !important;
-    font-size: 11.5px !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-    flex-shrink: 0 !important;
-}
-
-/* Task cards match Stitch white rounded card */
-.wd-service-wrap .wd-legacy-list > div,
-.wd-ready-wrap .wd-legacy-list > div {
-    background-color: var(--wd-surface-lowest) !important;
-    border: 1px solid var(--wd-outline-variant) !important;
-    border-radius: 15px !important;
-    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.03) !important;
-}
-
-/* Keep badges like T-1 on a single line */
-#waiterTabCalls span[class*="rounded-full"],
-#waiterTabCalls span[class*="rounded-md"],
-.wd-service-wrap .wd-legacy-list span[class*="rounded"],
-.wd-ready-wrap .wd-legacy-list span[class*="rounded"] {
-    white-space: nowrap !important;
-    flex-shrink: 0 !important;
-    font-family: var(--wd-font-mono) !important;
-}
-
-/* Service Calls icon box (excludes buttons so Attend never turns pink!) */
-#waiterTabCalls [class*="bg-purple-"]:not(button),
-.wd-service-wrap .wd-legacy-list [class*="bg-purple-"]:not(button) {
-    background-color: var(--wd-error-soft) !important;
-    color: var(--wd-error) !important;
-}
-#waiterTabCalls [class*="bg-purple-"]:not(button) .material-symbols-outlined,
-.wd-service-wrap .wd-legacy-list [class*="bg-purple-"]:not(button) .material-symbols-outlined {
-    background-color: transparent !important;
-    color: var(--wd-error) !important;
-}
-#waiterTabCalls [class*="text-purple-"]:not(button),
-.wd-service-wrap .wd-legacy-list [class*="text-purple-"]:not(button) {
-    color: var(--wd-error) !important;
-}
-
-/* Service Calls badge + Attend button -> Stitch Rust (#973311) & Error Soft (#FFDAD6) */
-.wd-service-wrap h2 + span {
-    background-color: var(--wd-error-soft) !important;
-    color: var(--wd-error) !important;
-}
-
-#waiterTabCalls button[class*="bg-purple-"],
-#waiterTabCalls button[class*="bg-indigo-"],
-#waiterTabCalls button[class*="bg-rose-"],
-#waiterTabCalls button[class*="bg-red-"],
-.wd-service-wrap button {
-    background-color: var(--wd-primary) !important;
-    color: #FFFFFF !important;
-    border: none !important;
-    border-radius: 9999px !important;
-    padding: 8px 14px !important;
-    font-family: var(--wd-font-display) !important;
-    font-size: 11.5px !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-    flex-shrink: 0 !important;
-}
-
-/* Orders Ready badge + Pickup button -> Stitch Emerald (#036C4F) & Mint (#C3F4DD) */
-.wd-ready-wrap h2 + span {
-    background-color: var(--wd-secondary-container) !important;
-    color: #024a36 !important;
-}
-
-#waiterTabCalls .wd-ready-wrap button,
-.wd-ready-wrap button {
-    background-color: var(--wd-secondary) !important;
-    color: #FFFFFF !important;
-    border: none !important;
-    border-radius: 9999px !important;
-    padding: 8px 14px !important;
-    font-family: var(--wd-font-display) !important;
-    font-size: 11.5px !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-    flex-shrink: 0 !important;
+    .wd-table-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+    }
 }
     </style>
 
@@ -1812,7 +1926,27 @@ function isDirectPantryItem(name, category) {
 
         // 1. RENDER CALLS, PANTRY, & READY PICKUPS
        
-        function renderWaiterDesk() {
+        function wdSafeHtml(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function wdSafeJsArg(val) {
+    return String(val ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/\r?\n/g, ' ')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function renderWaiterDesk() {
     const pantryBox = document.getElementById('directServiceContainer');
     const pantrySec = document.getElementById('directServiceSection');
     const callsBox = document.getElementById('serviceCallsContainer');
@@ -1822,14 +1956,12 @@ function isDirectPantryItem(name, category) {
     if (callsBox) callsBox.innerHTML = "";
     if (readyBox) readyBox.innerHTML = "";
 
-    let urgent = 0;
-
-    // 1. DIRECT PANTRY ITEMS
+    // 1. DIRECT PANTRY ITEMS (Stitch Teal #005C7A + Blush Icon Box)
     const pantryOrders = [];
     for (let k in rawOrders) {
         const o = rawOrders[k];
-        if (String(o.status || '').toLowerCase() !== 'served' && o.is_pantry === true) {
-            pantryOrders.push({ key: o.id, ...o });
+        if (o && String(o.status || '').toLowerCase() !== 'served' && o.is_pantry === true) {
+            pantryOrders.push({ key: o.id ?? k, ...o });
         }
     }
 
@@ -1837,25 +1969,26 @@ function isDirectPantryItem(name, category) {
         pantrySec.classList.remove('hidden');
         const badge = document.getElementById('pantryCountBadge');
         if (badge) badge.innerText = `${pantryOrders.length} Direct`;
-        urgent += pantryOrders.length;
 
         pantryOrders.forEach(p => {
+            const itemName = String(p.item_name || 'Item');
+            const isWater = /water|mineral|pani|জল/i.test(itemName);
             const div = document.createElement('div');
-            div.className = "bg-blue-50/80 rounded-2xl p-3.5 border border-blue-200 flex items-center justify-between gap-3 shadow-xs";
+            div.className = 'wd-calls-card';
             div.innerHTML = `
-                <div class="flex items-center gap-2.5">
-                    <span class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
-                        <span class="material-symbols-outlined text-sm">local_drink</span>
+                <div class="wd-calls-left">
+                    <span class="wd-calls-icon wd-calls-icon-pantry">
+                        <span class="material-symbols-outlined" style="font-size:19px;">${isWater ? 'water_drop' : 'local_cafe'}</span>
                     </span>
-                    <div>
-                        <div class="flex items-center gap-1.5">
-                            <span class="px-1.5 py-0.2 bg-blue-200 text-blue-900 rounded font-extrabold text-[10px]">T-${p.table_no}</span>
-                            <h4 class="font-bold text-xs text-blue-950">${p.qty}x ${p.item_name}</h4>
+                    <div class="wd-calls-body">
+                        <div class="wd-calls-title-row">
+                            <span class="wd-calls-tbadge wd-calls-tbadge-pantry">T-${wdSafeHtml(p.table_no)}</span>
+                            <h4 class="wd-calls-title">${wdSafeHtml(p.qty || 1)}x ${wdSafeHtml(itemName)}</h4>
                         </div>
-                        <p class="text-[10px] text-blue-700 font-medium">Direct Delivery (প্যান্ট্রি থেকে দিন)</p>
+                        <p class="wd-calls-sub">Direct Delivery (প্যান্ট্রি থেকে দিন)</p>
                     </div>
                 </div>
-                <button type="button" onclick="serveDirectPantryItem('${p.key}')" class="px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-bold shadow-xs active:scale-95">
+                <button type="button" onclick="serveDirectPantryItem('${wdSafeJsArg(p.key)}')" class="wd-calls-btn wd-calls-btn-pantry">
                     Delivered
                 </button>
             `;
@@ -1863,9 +1996,11 @@ function isDirectPantryItem(name, category) {
         });
     } else if (pantrySec) {
         pantrySec.classList.add('hidden');
+        const badge = document.getElementById('pantryCountBadge');
+        if (badge) badge.innerText = '0 Direct';
     }
 
-    // 2. SERVICE CALLS (Waiter Call / Bill Request / Water)
+    // 2. SERVICE CALLS (Stitch Error Soft #FFDAD6 Icon + Rust #973311 Attend)
     const activeCalls = [];
     for (let k in rawCalls) {
         const c = rawCalls[k];
@@ -1878,35 +2013,33 @@ function isDirectPantryItem(name, category) {
 
     if (callsBox) {
         if (activeCalls.length === 0) {
-            callsBox.innerHTML = `<div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-5 font-medium">No active service calls.</div>`;
+            callsBox.innerHTML = `<div class="wd-calls-empty">No active service calls.</div>`;
         } else {
-            urgent += activeCalls.length;
             activeCalls.forEach(c => {
                 const tNo = c.table_no ?? c.tableNo ?? c.table ?? '1';
-                const reason = c.reason || c.type || c.call_type || c.message || 'Waiter Call';
+                const reason = String(c.reason || c.type || c.call_type || c.message || 'Waiter Call');
                 const isOvertime = /30\s*min/i.test(reason);
+                const isKitchenReadyCall = /^(food ready|parcel pickup)/i.test(reason.trim());
+                const subText = isOvertime
+                    ? '30 minit er opore bose ache — table check korun'
+                    : (isKitchenReadyCall ? 'Kitchen ready alert — clear korte Attend chapun' : 'Customer requested assistance');
 
                 const div = document.createElement('div');
-                div.className = isOvertime
-                    ? "bg-purple-50/90 rounded-2xl p-3.5 border border-purple-300 flex items-center justify-between gap-3 shadow-xs"
-                    : "bg-red-50/80 rounded-2xl p-3.5 border border-red-200 flex items-center justify-between gap-3 shadow-xs";
-
+                div.className = 'wd-calls-card';
                 div.innerHTML = `
-                    <div class="flex items-center gap-2.5 overflow-hidden">
-                        <span class="w-9 h-9 rounded-xl ${isOvertime ? 'bg-purple-600' : 'bg-red-600'} text-white flex items-center justify-center font-bold flex-shrink-0">
-                            <span class="material-symbols-outlined text-base">${isOvertime ? 'schedule' : 'notifications_active'}</span>
+                    <div class="wd-calls-left">
+                        <span class="wd-calls-icon wd-calls-icon-urgent">
+                            <span class="material-symbols-outlined" style="font-size:19px;">${isOvertime ? 'schedule' : 'notifications_active'}</span>
                         </span>
-                        <div class="overflow-hidden">
-                            <div class="flex items-center gap-1.5">
-                                <span class="px-2 py-0.5 ${isOvertime ? 'bg-purple-200 text-purple-900' : 'bg-red-200 text-red-900'} rounded font-extrabold text-[10px]">T-${tNo}</span>
-                                <h4 class="font-bold text-xs ${isOvertime ? 'text-purple-950' : 'text-red-950'} truncate">${reason}</h4>
+                        <div class="wd-calls-body">
+                            <div class="wd-calls-title-row">
+                                <span class="wd-calls-tbadge wd-calls-tbadge-urgent">T-${wdSafeHtml(tNo)}</span>
+                                <h4 class="wd-calls-title">${wdSafeHtml(reason)}</h4>
                             </div>
-                            <p class="text-[10px] ${isOvertime ? 'text-purple-700' : 'text-red-700'} font-medium mt-0.5">
-                                ${isOvertime ? '30 minit er opore bose ache — table check korun' : 'Customer requested assistance'}
-                            </p>
+                            <p class="wd-calls-sub">${wdSafeHtml(subText)}</p>
                         </div>
                     </div>
-                    <button type="button" onclick="resolveServiceCall('${c.key}')" class="px-3.5 py-2 ${isOvertime ? 'bg-purple-600 hover:bg-purple-700' : 'bg-red-600 hover:bg-red-700'} text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 flex-shrink-0">
+                    <button type="button" onclick="resolveServiceCall('${wdSafeJsArg(c.key)}')" class="wd-calls-btn wd-calls-btn-attend">
                         Attend
                     </button>
                 `;
@@ -1915,44 +2048,47 @@ function isDirectPantryItem(name, category) {
         }
     }
 
-    // 3. READY ITEMS FROM KITCHEN
+    // 3. READY ITEMS FROM KITCHEN (Stitch Mint #C3F4DD Icon + Emerald #036C4F Pickup)
     const readyByTable = {};
     for (let k in rawOrders) {
         const o = rawOrders[k];
+        if (!o) continue;
         const t = String(o.table_no || "1");
         const isReady = String(o.status || '').trim().toLowerCase() === 'ready';
         if (isReady && !t.startsWith('PARCEL-') && !o.is_pantry) {
             if (!readyByTable[t]) readyByTable[t] = [];
-            readyByTable[t].push({ key: o.id, ...o });
+            readyByTable[t].push({ key: o.id ?? k, ...o });
         }
     }
 
     const readyTables = Object.keys(readyByTable);
+    const readyBadge = document.getElementById('readyCountBadge');
+    if (readyBadge) readyBadge.innerText = `${readyTables.length} Ready`;
+
     if (readyBox) {
         if (readyTables.length === 0) {
-            readyBox.innerHTML = `<div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-6 font-medium">No food ready for pickup.</div>`;
+            readyBox.innerHTML = `<div class="wd-calls-empty">No food ready for pickup.</div>`;
         } else {
-            urgent += readyTables.length;
             readyTables.forEach(t => {
                 const readyItems = readyByTable[t];
-                const itemNames = readyItems.map(i => `${i.qty}x ${i.item_name}`).join(', ');
+                const itemNames = readyItems.map(i => `${i.qty || 1}x ${i.item_name}`).join(', ');
 
                 const div = document.createElement('div');
-                div.className = "bg-card rounded-2xl p-4 border border-border-ui shadow-xs flex items-center justify-between gap-3";
+                div.className = 'wd-calls-card';
                 div.innerHTML = `
-                    <div class="flex items-center gap-3 overflow-hidden">
-                        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 border flex items-center justify-center flex-shrink-0 font-bold">
-                            <span class="material-symbols-outlined">restaurant</span>
-                        </div>
-                        <div class="overflow-hidden">
-                            <div class="flex items-center gap-1.5">
-                                <span class="px-2 py-0.5 rounded-md bg-primary text-white font-extrabold text-[10px]">T-${t}</span>
-                                <h4 class="font-bold text-xs text-on-surface truncate">${readyItems[0].item_name}</h4>
+                    <div class="wd-calls-left">
+                        <span class="wd-calls-icon wd-calls-icon-ready">
+                            <span class="material-symbols-outlined" style="font-size:19px;">room_service</span>
+                        </span>
+                        <div class="wd-calls-body">
+                            <div class="wd-calls-title-row">
+                                <span class="wd-calls-tbadge wd-calls-tbadge-ready">T-${wdSafeHtml(t)}</span>
+                                <h4 class="wd-calls-title">${wdSafeHtml(readyItems[0].item_name)}</h4>
                             </div>
-                            <p class="text-xs text-gray-500 truncate mt-0.5">Ready: <strong>${itemNames}</strong></p>
+                            <p class="wd-calls-sub">Ready: ${wdSafeHtml(itemNames)}</p>
                         </div>
                     </div>
-                    <button onclick="triggerPickupConfirmation('${t}', '${itemNames.replace(/'/g, "\\'")}')" class="px-5 py-2.5 bg-primary text-white rounded-xl font-bold text-xs shadow-xs active:scale-95 flex-shrink-0">
+                    <button type="button" onclick="triggerPickupConfirmation('${wdSafeJsArg(t)}', '${wdSafeJsArg(itemNames)}')" class="wd-calls-btn wd-calls-btn-pickup">
                         Pickup
                     </button>
                 `;
@@ -1961,9 +2097,20 @@ function isDirectPantryItem(name, category) {
         }
     }
 
+    // Section badge (Service Calls count) + Bottom Nav total badge
     const urgentEl = document.getElementById('urgentBadge');
-    if (urgentEl) urgentEl.innerText = `${urgent} Urgent`;
-    renderRecentPickupsUI();
+    if (urgentEl) urgentEl.innerText = `${activeCalls.length} Urgent`;
+
+    const totalAlerts = pantryOrders.length + activeCalls.length + readyTables.length;
+    const navBadge = document.getElementById('wdCallsNavBadge');
+    if (navBadge) {
+        navBadge.innerText = String(totalAlerts);
+        navBadge.style.display = totalAlerts > 0 ? 'inline-flex' : 'none';
+    }
+
+    if (typeof renderRecentPickupsUI === 'function') {
+        renderRecentPickupsUI();
+    }
 }
         async function serveDirectPantryItem(orderId) {
             try {
@@ -2886,6 +3033,17 @@ if (!window._waiterTableTimerStarted) {
         .replace(/'/g, '&#39;');
 }
 
+function formatWaiterINR(amount) {
+    return `₹${Math.round(Number(amount) || 0).toLocaleString('en-IN')}`;
+}
+
+function formatWaiterTableTag(tableNo) {
+    const raw = String(tableNo ?? '1').trim();
+    if (/^parcel/i.test(raw)) return raw;
+    if (/^t-?\d/i.test(raw)) return `T-${raw.replace(/^t-?/i, '')}`;
+    return `T-${raw}`;
+}
+
 function switchWaiterTab(tabName) {
     const map = {
         menu:   { sec: 'viewMenu',   btn: 'wdNavMenu' },
@@ -3310,6 +3468,102 @@ function openWaiterSplitSafe() {
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+}
+
+function buildWaiterDishCard(item) {
+    const isVeg = item?.is_veg !== false && String(item?.veg_type || item?.food_type || 'veg').toLowerCase() !== 'non-veg';
+    const price = Number(item?.price || 0).toFixed(2);
+    const id = wdEsc(item?.id);
+    const name = wdEsc(item?.name || item?.item_name || 'Item');
+
+    return `
+        <div class="wd-dish-card">
+            <div style="display:flex; align-items:center; gap:11px; min-width:0; flex:1 1 0%;">
+                <span class="${isVeg ? 'wd-veg-mark' : 'wd-nonveg-mark'}" aria-label="${isVeg ? 'Veg' : 'Non-Veg'}"></span>
+                <div style="min-width:0;">
+                    <p class="wd-dish-name">${name}</p>
+                    <p class="wd-dish-price">₹${price}</p>
+                </div>
+            </div>
+            <button type="button" onclick="if(typeof addDishToCart==='function')addDishToCart('${id}');" class="wd-plus-btn" aria-label="Add">+</button>
+        </div>
+    `;
+}
+
+function buildPantryTaskCard(item) {
+    const id = wdEsc(item?.id);
+    const tTag = wdEsc(formatWaiterTableTag(item?.table_no));
+    const qty = Number(item?.qty || 1);
+    const name = wdEsc(item?.item_name || 'Item');
+
+    return `
+        <div class="wd-calls-card">
+            <div class="wd-calls-left">
+                <div class="wd-calls-icon wd-calls-icon-pantry">
+                    <span class="material-symbols-outlined" style="font-size:19px;">local_cafe</span>
+                </div>
+                <div class="wd-calls-body">
+                    <div class="wd-calls-title-row">
+                        <span class="wd-calls-tbadge wd-calls-tbadge-pantry">${tTag}</span>
+                        <h3 class="wd-calls-title">${qty}x ${name}</h3>
+                    </div>
+                    <p class="wd-calls-sub">Direct Delivery (প্যান্ট্রি থেকে দিন)</p>
+                </div>
+            </div>
+            <button type="button" onclick="if(typeof markPantryDelivered==='function')markPantryDelivered('${id}');" class="wd-calls-btn wd-calls-btn-pantry">Delivered</button>
+        </div>
+    `;
+}
+
+function buildServiceCallCard(call) {
+    const id = wdEsc(call?.id);
+    const tTag = wdEsc(formatWaiterTableTag(call?.table_no));
+    const title = wdEsc(call?.title || `Table ${call?.table_no || '1'}`);
+    const reason = wdEsc(call?.reason || 'Customer requested assistance');
+
+    return `
+        <div class="wd-calls-card">
+            <div class="wd-calls-left">
+                <div class="wd-calls-icon wd-calls-icon-urgent">
+                    <span class="material-symbols-outlined" style="font-size:19px;">schedule</span>
+                </div>
+                <div class="wd-calls-body">
+                    <div class="wd-calls-title-row">
+                        <span class="wd-calls-tbadge wd-calls-tbadge-urgent">${tTag}</span>
+                        <h3 class="wd-calls-title">${title}</h3>
+                    </div>
+                    <p class="wd-calls-sub">${reason}</p>
+                </div>
+            </div>
+            <button type="button" onclick="if(typeof attendServiceCall==='function')attendServiceCall('${id}');" class="wd-calls-btn wd-calls-btn-attend">Attend</button>
+        </div>
+    `;
+}
+
+function buildReadyOrderCard(ord) {
+    const id = wdEsc(ord?.id);
+    const rawTable = wdEsc(ord?.table_no || '1');
+    const tTag = wdEsc(formatWaiterTableTag(ord?.table_no));
+    const title = wdEsc(ord?.item_name || 'Food Ready');
+    const summary = wdEsc(ord?.summary || 'Ready to serve');
+
+    return `
+        <div class="wd-calls-card">
+            <div class="wd-calls-left">
+                <div class="wd-calls-icon wd-calls-icon-ready">
+                    <span class="material-symbols-outlined" style="font-size:19px;">room_service</span>
+                </div>
+                <div class="wd-calls-body">
+                    <div class="wd-calls-title-row">
+                        <span class="wd-calls-tbadge wd-calls-tbadge-ready">${tTag}</span>
+                        <h3 class="wd-calls-title">${title}</h3>
+                    </div>
+                    <p class="wd-calls-sub">${summary}</p>
+                </div>
+            </div>
+            <button type="button" onclick="if(typeof pickupReadyOrder==='function')pickupReadyOrder('${id}','${rawTable}');" class="wd-calls-btn wd-calls-btn-pickup">Pickup</button>
+        </div>
+    `;
 }
     </script>
 </body>
