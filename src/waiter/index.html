@@ -726,6 +726,83 @@ html, body {
     font-family: var(--wd-font-display) !important;
     font-weight: 700 !important;
 }
+
+/* Heading typography match */
+.wd-service-wrap h2,
+.wd-ready-wrap h2 {
+    font-family: var(--wd-font-display) !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: var(--wd-text) !important;
+    letter-spacing: -0.01em;
+}
+
+/* Task cards match Stitch white rounded card */
+.wd-service-wrap .wd-legacy-list > div,
+.wd-ready-wrap .wd-legacy-list > div {
+    background-color: var(--wd-surface-lowest) !important;
+    border: 1px solid var(--wd-outline-variant) !important;
+    border-radius: 15px !important;
+    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.03) !important;
+}
+
+/* Fix "T-1" badge wrapping onto 2 lines */
+.wd-service-wrap .wd-legacy-list span[class*="px-"],
+.wd-ready-wrap .wd-legacy-list span[class*="px-"],
+.wd-service-wrap span[class*="rounded-full"],
+.wd-ready-wrap span[class*="rounded-full"] {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    font-family: var(--wd-font-mono) !important;
+}
+
+/* Service Calls badge + Attend button -> Stitch Rust (#973311) & Error Soft (#FFDAD6) */
+.wd-service-wrap h2 + span {
+    background-color: var(--wd-error-soft) !important;
+    color: var(--wd-error) !important;
+}
+
+.wd-service-wrap button {
+    background-color: var(--wd-primary) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 9999px !important;
+    padding: 8px 14px !important;
+    font-family: var(--wd-font-display) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+/* Orders Ready badge + Pickup button -> Stitch Emerald (#036C4F) & Mint (#C3F4DD) */
+.wd-ready-wrap h2 + span {
+    background-color: var(--wd-secondary-container) !important;
+    color: #024a36 !important;
+}
+
+.wd-ready-wrap button {
+    background-color: var(--wd-secondary) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 9999px !important;
+    padding: 8px 14px !important;
+    font-family: var(--wd-font-display) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+/* Keep icons sharp & prevent button purple overrides */
+.wd-service-wrap .wd-legacy-list [class*="bg-purple-"] {
+    background-color: var(--wd-error-soft) !important;
+    color: var(--wd-error) !important;
+}
+.wd-service-wrap .wd-legacy-list [class*="text-purple-"] {
+    color: var(--wd-error) !important;
+}
+
     </style>
 
     <!-- Backend Socket.io Client Engine -->
@@ -880,27 +957,27 @@ html, body {
                 <div id="directServiceContainer" class="space-y-2"></div>
         </section>
 
-        <div>
-            <div class="wd-section-hdr">
-                <h2 class="wd-section-title">
-                    <span class="material-symbols-outlined" style="font-size:17px; color:var(--wd-error);">notifications_active</span>
-                    <span>Service Calls</span>
-                </h2>
-                <span id="wdServiceCount" class="wd-count-pill wd-pill-error">0 Urgent</span>
-            </div>
-            <div id="wdServiceCallsList"></div>
-        </div>
+        <section class="space-y-2.5">
+                <div class="flex justify-between items-center">
+                    <h2 class="font-serif font-bold text-xl" data-i18n="service_calls">Service Calls</h2>
+                    <span id="urgentBadge" class="bg-red-100 text-primary text-[11px] font-bold px-2.5 py-0.5 rounded-full">0 Urgent</span>
+                </div>
+                <div id="serviceCallsContainer" class="space-y-2.5">
+                    <div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-6 font-medium">No service calls.</div>
+                </div>
+        </section>
 
-        <div>
-            <div class="wd-section-hdr">
-                <h2 class="wd-section-title">
-                    <span class="material-symbols-outlined" style="font-size:17px; color:var(--wd-secondary);">restaurant</span>
-                    <span>Orders Ready</span>
-                </h2>
-                <span id="wdReadyCount" class="wd-count-pill wd-pill-mint">0 Ready</span>
-            </div>
-            <div id="wdReadyOrdersList"></div>
-        </div>
+        <section class="space-y-2.5">
+                <h2 class="font-serif font-bold text-xl" data-i18n="orders_ready">Orders Ready (খাবার প্রস্তুত)</h2>
+                <div id="ordersReadyContainer" class="space-y-2.5">
+                    <div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-6 font-medium">No food ready for pickup.</div>
+                </div>
+
+                <div id="recentPickupsSection" class="hidden pt-1 space-y-1.5">
+                    <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Recently Picked Up:</span>
+                    <div id="recentPickupsList" class="space-y-1.5"></div>
+                </div>
+        </section>
     </section>
 
     <!-- TAB 3: TABLES -->
@@ -1142,32 +1219,6 @@ html, body {
 
     <!-- 3 MAIN WORKSPACE VIEWS -->
     <main class="max-w-md mx-auto w-full flex-1 px-4 py-4 space-y-5">
-       
-        <!-- VIEW 1: SERVICE CALLS & KITCHEN READY PICKUPS -->
-        <div id="viewCalls" class="space-y-5 block">
-            <section class="space-y-2.5">
-                <div class="flex justify-between items-center">
-                    <h2 class="font-serif font-bold text-xl" data-i18n="service_calls">Service Calls</h2>
-                    <span id="urgentBadge" class="bg-red-100 text-primary text-[11px] font-bold px-2.5 py-0.5 rounded-full">0 Urgent</span>
-                </div>
-                <div id="serviceCallsContainer" class="space-y-2.5">
-                    <div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-6 font-medium">No service calls.</div>
-                </div>
-            </section>
-
-            <section class="space-y-2.5">
-                <h2 class="font-serif font-bold text-xl" data-i18n="orders_ready">Orders Ready (খাবার প্রস্তুত)</h2>
-                <div id="ordersReadyContainer" class="space-y-2.5">
-                    <div class="bg-card rounded-2xl p-4 border border-border-ui text-center text-xs text-gray-500 py-6 font-medium">No food ready for pickup.</div>
-                </div>
-
-                <div id="recentPickupsSection" class="hidden pt-1 space-y-1.5">
-                    <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Recently Picked Up:</span>
-                    <div id="recentPickupsList" class="space-y-1.5"></div>
-                </div>
-            </section>
-        </div>
-
         <!-- VIEW 2: DEDICATED TABLE STATUS -->
         <div id="viewTables" class="space-y-4 hidden">
             <div class="flex justify-between items-center border-b pb-2">
