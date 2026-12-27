@@ -21,6 +21,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Red+Hat+Mono:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+    
+    <link rel="icon" href="data:,">
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
@@ -973,6 +975,30 @@ html, body {
         gap: 16px;
     }
 }
+
+.wd-table-ordered {
+    background-color: #FEF3DC !important;
+    border: 1.6px solid #D97706 !important;
+}
+.wd-table-ordered .wd-t-status,
+.wd-table-ordered .wd-t-icon {
+    color: #9A4A06 !important;
+}
+
+.wd-tpill-amber {
+    background-color: #D97706 !important;
+}
+
+.wd-table-overstay {
+    box-shadow: 0 0 0 2px rgba(179, 29, 29, 0.35), 0 4px 10px rgba(179, 29, 29, 0.14) !important;
+}
+.wd-table-overstay .wd-tpill-red {
+    animation: wdOverstayPulse 1.4s ease-in-out infinite;
+}
+@keyframes wdOverstayPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.65; }
+}
     </style>
 
     <!-- Backend Socket.io Client Engine -->
@@ -1166,6 +1192,8 @@ html, body {
 
             <div class="wd-legend-bar">
                 <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-secondary);"></span>Free</span>
+                <span class="wd-legend-item"><span class="wd-dot" style="background:#02845F;"></span>Ready</span>
+                <span class="wd-legend-item"><span class="wd-dot" style="background:#D97706;"></span>Ordered</span>
                 <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-tertiary);"></span>Running</span>
                 <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-primary);"></span>Bill Req</span>
                 <span class="wd-legend-item"><span class="wd-dot" style="background:var(--wd-error);"></span>Dirty</span>
@@ -1443,6 +1471,7 @@ html, body {
         let currentModalActiveTable = null;
         let staffBranding = { name: "OrderTrack", upi: "restaurant@okaxis" };
         const OVERSTAY_LIMIT_MINS = 30;
+        let overstayNotifiedMap = {};
         const STAFF_ROLE = 'waiter'; // Waiter page-e 'waiter', Kitchen-e 'kitchen', Billing-e 'billing' likhben
         const STAFF_SESSION_KEY = `OT_STAFF_SESSION_${STAFF_ROLE}`;
         const STAFF_DEVICE_UID_KEY = 'OT_STAFF_DEVICE_UID';
@@ -2211,7 +2240,7 @@ function renderWaiterDesk() {
 
         // 3. TABLE GRID WITH COLOR-CODING
       
-let overstayNotifiedMap = {}; // ek seating-e bar-bar spam bondho korbe
+        // ek seating-e bar-bar spam bondho korbe
 
 function normalizeTableKey(v) {
     return String(v ?? '').replace(/^table\s*/i, '').trim().toUpperCase();
@@ -2251,40 +2280,65 @@ function showOverstayAlertBanner(tableNo, mins) {
 }
 
 function renderTableGrid() {
-    const grid = document.getElementById('tableGrid');
+    const grid = document.getElementById('tableGrid') || document.getElementById('wdTablesGrid');
     if (!grid) return;
-    grid.innerHTML = "";
 
-    const baseKeys = Object.keys(rawTables).length > 0 ? Object.keys(rawTables) : ["1", "2", "3", "4", "5", "6", "7", "8"];
+    grid.className = 'wd-table-grid';
+    grid.innerHTML = '';
 
-    let displayKeys = [];
+    const tablesObj = (typeof rawTables !== 'undefined' && rawTables && typeof rawTables === 'object') ? rawTables : {};
+    const ordersObj = (typeof rawOrders !== 'undefined' && rawOrders && typeof rawOrders === 'object') ? rawOrders : {};
+    const callsObj = (typeof rawCalls !== 'undefined' && rawCalls && typeof rawCalls === 'object') ? rawCalls : {};
+    const splitsObj = (typeof activeSplitTablesMap !== 'undefined' && activeSplitTablesMap && typeof activeSplitTablesMap === 'object') ? activeSplitTablesMap : {};
+    const dirtyObj = (typeof dirtyTablesMap !== 'undefined' && dirtyTablesMap && typeof dirtyTablesMap === 'object') ? dirtyTablesMap : {};
+
+    window._waiterOverstayNotified = window._waiterOverstayNotified || {};
+    const overstayLimit = Number(window.OVERSTAY_LIMIT_MINS) || 30;
+
+    const baseKeys = Object.keys(tablesObj).length > 0
+        ? Object.keys(tablesObj)
+        : ['1', '2', '3', '4', '5', '6', '7', '8'];
+
+    const displayKeys = [];
     baseKeys.forEach(t => {
-        if (activeSplitTablesMap[t] && Array.isArray(activeSplitTablesMap[t])) {
-            displayKeys.push(...activeSplitTablesMap[t]);
+        if (splitsObj[t] && Array.isArray(splitsObj[t]) && splitsObj[t].length > 0) {
+            displayKeys.push(...splitsObj[t]);
         } else {
             displayKeys.push(t);
         }
     });
 
     const finishedStatuses = ['completed', 'voided', 'cancelled', 'canceled', 'closed'];
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
 
     displayKeys.forEach(t => {
-        const tKey = normalizeTableKey(t);
+        const tStr = String(t);
+        const tKey = (typeof normalizeTableKey === 'function')
+            ? normalizeTableKey(tStr)
+            : tStr.trim().toUpperCase().replace(/^T/, '');
 
-        // Billing 'Completed' na howa porjonto (Served shoho) sob active order dhorbe
-        const tableOrders = Object.values(rawOrders).filter(o => {
+        // Billing 'Completed' na howa porjonto (Served shoho) sob active order
+        const tableOrders = Object.values(ordersObj).filter(o => {
             if (!o) return false;
-            const sameTable = normalizeTableKey(o.table_no ?? o.tableNo) === tKey;
+            const oRaw = o.table_no ?? o.tableNo;
+            const oKey = (typeof normalizeTableKey === 'function')
+                ? normalizeTableKey(oRaw)
+                : String(oRaw ?? '').trim().toUpperCase().replace(/^T/, '');
             const st = String(o.status || '').trim().toLowerCase();
-            return sameTable && !finishedStatuses.includes(st);
+            return oKey === tKey && !finishedStatuses.includes(st);
         });
 
-        // Customer Bill Request koreche kina check
-        const activeTableCalls = Object.values(rawCalls || {}).filter(c => {
+        // Customer Bill Request check
+        const activeTableCalls = Object.values(callsObj).filter(c => {
             if (!c) return false;
-            const sameTable = normalizeTableKey(c.table_no ?? c.tableNo ?? c.table) === tKey;
+            const cRaw = c.table_no ?? c.tableNo ?? c.table;
+            const cKey = (typeof normalizeTableKey === 'function')
+                ? normalizeTableKey(cRaw)
+                : String(cRaw ?? '').trim().toUpperCase().replace(/^T/, '');
             const st = String(c.status || 'pending').trim().toLowerCase();
-            return sameTable && !['resolved', 'completed', 'done'].includes(st);
+            return cKey === tKey && !['resolved', 'completed', 'done'].includes(st);
         });
 
         const hasBillReq = activeTableCalls.some(c => {
@@ -2300,10 +2354,20 @@ function renderTableGrid() {
         const hasServed = tableOrders.some(o => String(o.status || '').trim().toLowerCase() === 'served');
 
         const isOccupied = tableOrders.length > 0 || hasBillReq;
-        const isDirty = dirtyTablesMap[t] === true;
-        const isSplitSubTable = /[A-Z]$/.test(t);
+        const isDirty = dirtyObj[tStr] === true || dirtyObj[tKey] === true;
+        const isSplitSubTable = /[A-Z]$/i.test(tStr);
 
-        // Table koto minute dhore occupied ache tar hisab
+        // Running bill total hisab (₹)
+        const tableTotalAmt = tableOrders.reduce((sum, o) => {
+            const qty = Number(o.qty ?? o.quantity ?? 1) || 1;
+            const rawUnit = o.price ?? o.unit_price ?? o.item_price;
+            if (rawUnit !== undefined && rawUnit !== null && rawUnit !== '') {
+                return sum + ((Number(rawUnit) || 0) * qty);
+            }
+            return sum + (Number(o.total_price ?? o.line_total ?? o.total ?? 0) || 0);
+        }, 0);
+
+        // Seating elapsed time hisab
         let elapsedMins = 0;
         let seatingKey = '';
         if (tableOrders.length > 0) {
@@ -2323,89 +2387,99 @@ function renderTableGrid() {
             }
         }
 
-        const isOverstay = isOccupied && elapsedMins >= OVERSTAY_LIMIT_MINS;
+        const isOverstay = isOccupied && elapsedMins >= overstayLimit;
 
-        // 30 minute cross korle Waiter-ke ekbar sound + alert toast pathabe
-        if (isOverstay && seatingKey && overstayNotifiedMap[tKey] !== seatingKey) {
-            overstayNotifiedMap[tKey] = seatingKey;
-            showOverstayAlertBanner(t, elapsedMins);
+        if (isOverstay && seatingKey && window._waiterOverstayNotified[tKey] !== seatingKey) {
+            window._waiterOverstayNotified[tKey] = seatingKey;
+            if (typeof showOverstayAlertBanner === 'function') {
+                showOverstayAlertBanner(tStr, elapsedMins);
+            }
         } else if (!isOccupied) {
-            delete overstayNotifiedMap[tKey];
+            delete window._waiterOverstayNotified[tKey];
             const oldToast = document.getElementById(`overstay-toast-${tKey}`);
             if (oldToast) oldToast.remove();
-        }
-
-        // Priority onujayi Color & Status
-        let cardStyle = "bg-white border border-gray-300";
-        let icon = "deck";
-        let text = "Free";
-        let textColor = "text-gray-500";
-        let dotClass = "";
-
-        if (hasBillReq) {
-            cardStyle = "bg-purple-100 border-2 border-purple-600";
-            icon = "receipt_long";
-            text = "Bill Req";
-            textColor = "text-purple-900";
-            dotClass = "bg-purple-600";
-        } else if (hasReady) {
-            cardStyle = "bg-emerald-100 border-2 border-emerald-600";
-            icon = "room_service";
-            text = "Food Ready";
-            textColor = "text-emerald-900";
-            dotClass = "bg-emerald-600";
-        } else if (hasOrdered) {
-            cardStyle = "bg-amber-100 border-2 border-amber-500";
-            icon = "soup_kitchen";
-            text = "Ordered";
-            textColor = "text-amber-900";
-            dotClass = "bg-amber-500";
-        } else if (hasServed) {
-            cardStyle = "bg-blue-100 border-2 border-blue-500";
-            icon = "restaurant";
-            text = "Running";
-            textColor = "text-blue-900";
-        } else if (isDirty) {
-            cardStyle = "bg-red-50 border-2 border-red-400";
-            icon = "cleaning_services";
-            text = "Needs Cleaning";
-            textColor = "text-red-700";
-        }
-
-        // 30 minute par hole laal ring + timer highlight
-        if (isOverstay) {
-            cardStyle += " ring-2 ring-red-500 ring-offset-1";
-            if (!dotClass) dotClass = "bg-red-600";
         }
 
         const timeLabel = elapsedMins >= 60
             ? `${Math.floor(elapsedMins / 60)}h ${elapsedMins % 60}m`
             : `${elapsedMins}m`;
 
-        const topRightBadge = isOverstay
-            ? `<span class="px-1.5 py-0.2 rounded bg-red-600 text-white text-[9px] font-extrabold animate-pulse">⏰ ${timeLabel}</span>`
-            : (isOccupied && tableOrders.length > 0
-                ? `<span class="text-[9px] font-bold opacity-75">${timeLabel}</span>`
-                : (isDirty ? `<span class="text-[9px] font-extrabold text-red-700">CLEAN</span>` : ''));
+        // Priority onujayi Stitch Card Theme & Status
+        let statusCls = 'wd-table-free';
+        let statusText = 'Free';
+        let iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px; line-height:1;">table_restaurant</span>`;
+        let topRightHtml = `<span class="wd-dot" style="background:var(--wd-secondary);"></span>`;
 
-        const d = document.createElement('div');
-        d.className = `${cardStyle} rounded-2xl p-2.5 relative flex flex-col items-center justify-between h-24 text-center cursor-pointer shadow-xs transition-all active:scale-95`;
-        d.onclick = () => openTableActionModal(t, isOccupied, isDirty);
+        if (hasBillReq) {
+            statusCls = 'wd-table-bill';
+            statusText = 'Bill Req';
+            iconHtml = tableTotalAmt > 0
+                ? ''
+                : `<span class="material-symbols-outlined wd-t-icon" style="font-size:20px; line-height:1;">receipt_long</span>`;
+            topRightHtml = isOverstay
+                ? `<span class="wd-t-pill wd-tpill-red">Bill ${timeLabel}</span>`
+                : `<span class="wd-t-pill wd-tpill-rust">Bill</span>`;
+        } else if (hasReady) {
+            statusCls = 'wd-table-ready';
+            statusText = 'Food Ready';
+            iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px; line-height:1;">room_service</span>`;
+            topRightHtml = elapsedMins > 0
+                ? `<span class="wd-t-pill ${isOverstay ? 'wd-tpill-red' : 'wd-tpill-mint'}">${timeLabel}</span>`
+                : `<span class="wd-dot" style="background:var(--wd-secondary);"></span>`;
+        } else if (hasOrdered) {
+            statusCls = 'wd-table-ordered';
+            statusText = 'Ordered';
+            iconHtml = tableTotalAmt > 0
+                ? ''
+                : `<span class="material-symbols-outlined wd-t-icon" style="font-size:20px; line-height:1;">soup_kitchen</span>`;
+            topRightHtml = elapsedMins > 0
+                ? `<span class="wd-t-pill ${isOverstay ? 'wd-tpill-red' : 'wd-tpill-amber'}">${timeLabel}</span>`
+                : `<span class="wd-dot" style="background:#D97706;"></span>`;
+        } else if (hasServed) {
+            statusCls = 'wd-table-running';
+            statusText = 'Running';
+            iconHtml = '';
+            topRightHtml = elapsedMins > 0
+                ? `<span class="wd-t-pill ${isOverstay ? 'wd-tpill-red' : 'wd-tpill-teal'}">${timeLabel}</span>`
+                : `<span class="wd-dot" style="background:var(--wd-tertiary);"></span>`;
+        } else if (isDirty) {
+            statusCls = 'wd-table-dirty';
+            statusText = 'Dirty';
+            iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px; line-height:1;">cleaning_services</span>`;
+            topRightHtml = `<span class="wd-dot" style="background:var(--wd-error);"></span>`;
+        }
+
+        const displayTitle = /^T/i.test(tStr) ? tStr : `T${tStr}`;
+        const amountHtml = (isOccupied && tableTotalAmt > 0)
+            ? `<p class="wd-t-amount">₹${Math.round(tableTotalAmt).toLocaleString('en-IN')}</p>`
+            : '';
+
+        const d = document.createElement('button');
+        d.type = 'button';
+        d.className = `wd-table-card ${statusCls}${isOverstay ? ' wd-table-overstay' : ''}`;
+        d.onclick = () => {
+            if (typeof openTableActionModal === 'function') {
+                openTableActionModal(tStr, isOccupied, isDirty);
+            }
+        };
 
         d.innerHTML = `
-            ${dotClass ? `<span class="w-2.5 h-2.5 rounded-full ${dotClass} absolute -top-1 -right-1 animate-ping"></span>` : ''}
-            <div class="flex justify-between items-center w-full text-[10px] font-bold ${textColor}">
-                <span class="${isSplitSubTable ? 'text-primary font-extrabold' : ''}">T${t}</span>
-                ${topRightBadge}
+            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:6px; width:100%;">
+                <p class="wd-t-title" style="${isSplitSubTable ? 'color:var(--wd-primary);' : ''}">${esc(displayTitle)}</p>
+                ${topRightHtml}
             </div>
-            <span class="material-symbols-outlined text-xl ${textColor}">${icon}</span>
-            <span class="text-[10px] font-extrabold ${textColor} truncate w-full">${text}</span>
+            <div style="display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%;">
+                ${iconHtml}
+                ${amountHtml}
+                <p class="wd-t-status">${statusText}</p>
+            </div>
         `;
         grid.appendChild(d);
     });
+    if (typeof renderSplitCardsFallback === 'function') renderSplitCardsFallback();
 }
 
-// Proti 30 second por por table timer update o 30-min overstay check korbe
+// Proti 30 second por por table timer update o 30-min overstay check
 if (!window._waiterTableTimerStarted) {
     window._waiterTableTimerStarted = true;
     setInterval(() => {
@@ -3291,12 +3365,15 @@ function saveSplitTables(list) {
 }
 
 function syncSplitTablesToDropdown(allTableNames) {
-    const sel = document.getElementById('wdTargetTableSelect') || document.getElementById('targetTableSelect');
+    const sel =
+        document.getElementById('wdTargetTableSelect') ||
+        document.getElementById('targetTableSelect') ||
+        document.querySelector('#waiterTabMenu select');
     if (!sel) return;
 
     const currentVal = sel.value;
-    const splitNames = getSavedSplitTables();
-    const existingOpts = new Set(Array.from(sel.options).map(o => String(o.value)));
+    const splitNames = typeof getSavedSplitTables === 'function' ? getSavedSplitTables() : [];
+    const existingOpts = new Set(Array.from(sel.options).map(o => String(o.value).trim()));
 
     const merged = [...(allTableNames || []), ...splitNames];
     merged.forEach(name => {
@@ -3366,41 +3443,68 @@ function renderActiveSplitsInModal() {
 }
 
 function confirmCreateSplitTable() {
-    const parentNo = String(document.getElementById('wdSplitParentSelect')?.value || '').trim();
+    const parentNo = String(document.getElementById('wdSplitParentSelect')?.value || '')
+        .replace(/^table\s*/i, '')
+        .replace(/^T/i, '')
+        .trim();
     const count = Math.min(4, Math.max(2, Number(document.getElementById('wdSplitCountSelect')?.value || 2)));
-    if (!parentNo) return;
+
+    if (!parentNo) {
+        alert('Age main table select koro.');
+        return;
+    }
 
     const suffixes = ['A', 'B', 'C', 'D'].slice(0, count);
     const created = suffixes.map(s => `${parentNo}${s}`);
 
-    const current = getSavedSplitTables();
+    const current = typeof getSavedSplitTables === 'function' ? getSavedSplitTables() : [];
     const updated = Array.from(new Set([...current, ...created]));
     saveSplitTables(updated);
     syncSplitTablesToDropdown(updated);
 
-    const mainSel = document.getElementById('wdTargetTableSelect') || document.getElementById('targetTableSelect');
+    const mainSel =
+        document.getElementById('wdTargetTableSelect') ||
+        document.getElementById('targetTableSelect') ||
+        document.querySelector('#waiterTabMenu select');
+
     if (mainSel && created[0]) {
         mainSel.value = created[0];
+        mainSel.dispatchEvent(new Event('change', { bubbles: true }));
         if (typeof onTargetTableChange === 'function') onTargetTableChange(created[0]);
     }
 
-    renderActiveSplitsInModal();
-    closeWaiterSplitModal();
-    if (typeof fetchWaiterTables === 'function') fetchWaiterTables();
+    if (typeof renderActiveSplitsInModal === 'function') renderActiveSplitsInModal();
+    if (typeof closeWaiterSplitModal === 'function') closeWaiterSplitModal();
+    refreshAfterSplitChange();
 }
 
 function removeSplitTable(splitName) {
-    const updated = getSavedSplitTables().filter(n => n !== String(splitName));
+    const target = String(splitName).trim();
+    const updated = (typeof getSavedSplitTables === 'function' ? getSavedSplitTables() : [])
+        .filter(n => String(n).trim() !== target);
     saveSplitTables(updated);
 
-    const mainSel = document.getElementById('wdTargetTableSelect') || document.getElementById('targetTableSelect');
+    const mainSel =
+        document.getElementById('wdTargetTableSelect') ||
+        document.getElementById('targetTableSelect') ||
+        document.querySelector('#waiterTabMenu select');
+
     if (mainSel) {
-        const opt = Array.from(mainSel.options).find(o => o.value === String(splitName));
+        const opt = Array.from(mainSel.options).find(o => String(o.value).trim() === target);
+        const wasSelected = mainSel.value === target;
         if (opt) opt.remove();
+
+        if (wasSelected) {
+            const parentBase = target.replace(/[A-D]$/i, '');
+            const hasParent = Array.from(mainSel.options).some(o => String(o.value).trim() === parentBase);
+            mainSel.value = hasParent ? parentBase : (mainSel.options[0]?.value || '');
+            mainSel.dispatchEvent(new Event('change', { bubbles: true }));
+            if (typeof onTargetTableChange === 'function') onTargetTableChange(mainSel.value);
+        }
     }
 
-    renderActiveSplitsInModal();
-    if (typeof fetchWaiterTables === 'function') fetchWaiterTables();
+    if (typeof renderActiveSplitsInModal === 'function') renderActiveSplitsInModal();
+    refreshAfterSplitChange();
 }
 
 function switchWaiterTab(tabName) {
@@ -3564,6 +3668,116 @@ function buildReadyOrderCard(ord) {
             <button type="button" onclick="if(typeof pickupReadyOrder==='function')pickupReadyOrder('${id}','${rawTable}');" class="wd-calls-btn wd-calls-btn-pickup">Pickup</button>
         </div>
     `;
+}
+
+function renderSplitCardsFallback() {
+    const splits = typeof getSavedSplitTables === 'function' ? getSavedSplitTables() : [];
+    syncSplitTablesToDropdown(splits);
+
+    const grid =
+        document.getElementById('wdTablesGrid') ||
+        document.getElementById('tablesGrid') ||
+        document.getElementById('tableGrid');
+    if (!grid) return;
+
+    grid.querySelectorAll('[data-wd-split-injected="1"]').forEach(el => el.remove());
+
+    const existingTexts = new Set(
+        Array.from(grid.children).map(el =>
+            String(el.dataset.tableNo || el.textContent || '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toUpperCase()
+        )
+    );
+
+    splits.forEach(rawName => {
+        const cleanName = String(rawName).trim();
+        if (!cleanName) return;
+
+        const labelCode = /^T/i.test(cleanName) ? cleanName : `T${cleanName}`;
+        const upperCode = labelCode.toUpperCase();
+        const alreadyExists = Array.from(existingTexts).some(
+            txt => txt === upperCode || txt.startsWith(`${upperCode} `) || txt.includes(`TABLE ${cleanName.toUpperCase()}`)
+        );
+        if (alreadyExists) return;
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.dataset.wdSplitInjected = '1';
+        card.dataset.tableNo = cleanName;
+        card.className = 'wd-table-card wd-table-free';
+
+        const topRow = document.createElement('div');
+        topRow.style.cssText = 'display:flex; align-items:flex-start; justify-content:space-between; gap:6px; width:100%;';
+
+        const title = document.createElement('p');
+        title.className = 'wd-t-title';
+        title.textContent = labelCode;
+
+        const dot = document.createElement('span');
+        dot.className = 'wd-dot';
+        dot.style.background = 'var(--wd-secondary)';
+
+        topRow.appendChild(title);
+        topRow.appendChild(dot);
+
+        const bottomRow = document.createElement('div');
+        bottomRow.style.cssText = 'display:flex; flex-direction:column; gap:2px; width:100%;';
+
+        const icon = document.createElement('span');
+        icon.className = 'material-symbols-outlined wd-t-icon';
+        icon.style.cssText = 'font-size:21px; line-height:1;';
+        icon.textContent = 'table_restaurant';
+
+        const status = document.createElement('p');
+        status.className = 'wd-t-status';
+        status.textContent = 'Free (Split)';
+
+        bottomRow.appendChild(icon);
+        bottomRow.appendChild(status);
+
+        card.appendChild(topRow);
+        card.appendChild(bottomRow);
+
+        card.addEventListener('click', () => {
+            if (typeof handleWaiterTableTap === 'function') {
+                handleWaiterTableTap(cleanName);
+                return;
+            }
+            const sel =
+                document.getElementById('wdTargetTableSelect') ||
+                document.getElementById('targetTableSelect') ||
+                document.querySelector('#waiterTabMenu select');
+            if (sel) {
+                sel.value = cleanName;
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                if (typeof onTargetTableChange === 'function') onTargetTableChange(cleanName);
+            }
+            if (typeof switchWaiterTab === 'function') switchWaiterTab('menu');
+        });
+
+        grid.appendChild(card);
+    });
+}
+
+function refreshAfterSplitChange() {
+    if (typeof renderTableGrid === 'function') {
+        try {
+            renderTableGrid();
+        } catch (err) {
+            console.error('renderTableGrid error:', err);
+        }
+    }
+    renderSplitCardsFallback();
+
+    if (typeof fetchLiveOrders === 'function') {
+        try {
+            fetchLiveOrders();
+        } catch (err) {
+            console.error('fetchLiveOrders error:', err);
+        }
+    }
 }
     </script>
 </body>
