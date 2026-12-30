@@ -2594,19 +2594,19 @@ let statusLabel = 'Free';
 let iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">table_restaurant</span>`;
 let topBadge = `<span class="wd-dot" style="background:#036C4F;"></span>`;
 
-if (isFoodReady) {
-    statusCls = 'wd-table-ready';
-    statusLabel = 'Food Ready';
-    iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">room_service</span>`;
-    topBadge = mins > 0
-        ? `<span class="wd-t-pill ${mins >= 30 ? 'wd-tpill-red' : 'wd-tpill-mint'}">${mins}m</span>`
-        : `<span class="wd-dot" style="background:#036C4F;"></span>`;
-} else if (isDirty) {
-    statusCls = 'wd-table-dirty';
-    statusLabel = 'Dirty';
-    iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">cleaning_services</span>`;
-    topBadge = `<span class="wd-dot" style="background:#B31D1D;"></span>`;
-} else if (isBillReq) {
+// if (isFoodReady) {
+//     statusCls = 'wd-table-ready';
+//     statusLabel = 'Food Ready';
+//     iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">room_service</span>`;
+//     topBadge = mins > 0
+//         ? `<span class="wd-t-pill ${mins >= 30 ? 'wd-tpill-red' : 'wd-tpill-mint'}">${mins}m</span>`
+//         : `<span class="wd-dot" style="background:#036C4F;"></span>`;
+// } else if (isDirty) {
+//     statusCls = 'wd-table-dirty';
+//     statusLabel = 'Dirty';
+//     iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">cleaning_services</span>`;
+//     topBadge = `<span class="wd-dot" style="background:#B31D1D;"></span>`;}
+     if (isBillReq) {
     statusCls = 'wd-table-bill';
     statusLabel = 'Bill Req';
     iconHtml = '';
