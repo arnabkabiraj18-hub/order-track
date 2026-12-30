@@ -999,6 +999,175 @@ html, body {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.65; }
 }
+
+/* Legend: 6-ta status ek line-e compact thakbe */
+.wd-legend-bar {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    gap: 10px !important;
+    border: none !important;
+    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.05) !important;
+    scrollbar-width: none;
+}
+.wd-legend-bar::-webkit-scrollbar { display: none; }
+.wd-legend-item { white-space: nowrap !important; flex-shrink: 0 !important; }
+
+/* Table grid-er baire kono extra box/border thakbe na */
+#waiterTabTables .wd-table-grid,
+#wdTablesGrid,
+#tablesGrid,
+#tableGrid {
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    padding: 2px 0 !important;
+}
+
+/* Table card-er mota border ar Tailwind ring sorate clean borderless look */
+.wd-table-card,
+#wdTablesGrid > *,
+#tablesGrid > *,
+#tableGrid > * {
+    border: none !important;
+    outline: none !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+    --tw-ring-offset-shadow: 0 0 #0000 !important;
+    border-radius: 16px !important;
+    box-shadow: 0 2px 10px rgba(47, 36, 32, 0.06) !important;
+}
+
+/* 6-ta status-er Stitch theme colors */
+.wd-table-free {
+    background-color: #FFFFFF !important;
+}
+.wd-table-free .wd-t-title { color: #2F2420 !important; }
+.wd-table-free .wd-t-status,
+.wd-table-free .wd-t-icon { color: #036C4F !important; }
+
+.wd-table-ready {
+    background-color: #C3F4DD !important;
+}
+.wd-table-ready .wd-t-title,
+.wd-table-ready .wd-t-status,
+.wd-table-ready .wd-t-icon { color: #024a36 !important; }
+
+.wd-table-ordered {
+    background-color: #FEF3DC !important;
+}
+.wd-table-ordered .wd-t-title { color: #2F2420 !important; }
+.wd-table-ordered .wd-t-status,
+.wd-table-ordered .wd-t-icon { color: #9A4A06 !important; }
+
+.wd-table-running {
+    background-color: #FFFFFF !important;
+}
+.wd-table-running .wd-t-title { color: #2F2420 !important; }
+.wd-table-running .wd-t-status,
+.wd-table-running .wd-t-icon { color: #005C7A !important; }
+
+.wd-table-bill {
+    background-color: #FFF3EE !important;
+}
+.wd-table-bill .wd-t-title { color: #2F2420 !important; }
+.wd-table-bill .wd-t-status,
+.wd-table-bill .wd-t-icon { color: #973311 !important; }
+
+.wd-table-dirty {
+    background-color: #FFEBEA !important;
+}
+.wd-table-dirty .wd-t-title,
+.wd-table-dirty .wd-t-status,
+.wd-table-dirty .wd-t-icon { color: #B31D1D !important; }
+
+/* Status time pills */
+.wd-tpill-mint  { background-color: #036C4F !important; color: #FFFFFF !important; }
+.wd-tpill-amber { background-color: #B45309 !important; color: #FFFFFF !important; }
+.wd-tpill-teal  { background-color: #005C7A !important; color: #FFFFFF !important; }
+.wd-tpill-rust  { background-color: #973311 !important; color: #FFFFFF !important; }
+.wd-tpill-red   { background-color: #B31D1D !important; color: #FFFFFF !important; }
+
+.wd-menu-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+}
+
+.wd-dish-card {
+    background-color: #FFFFFF !important;
+    border: 1px solid #DFC8BF !important;
+    border-radius: 15px !important;
+    padding: 13px 14px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    box-shadow: 0 1px 4px rgba(47, 36, 32, 0.04) !important;
+}
+
+.wd-veg-mark,
+.wd-nonveg-mark {
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px !important;
+    border-radius: 3px !important;
+    background-color: #FFFFFF !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+}
+.wd-veg-mark { border: 1.6px solid #036C4F !important; }
+.wd-veg-mark::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background-color: #036C4F !important;
+}
+.wd-nonveg-mark { border: 1.6px solid #B31D1D !important; }
+.wd-nonveg-mark::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background-color: #B31D1D !important;
+}
+
+.wd-dish-name {
+    font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: #2F2420 !important;
+    margin: 0 !important;
+    line-height: 1.25 !important;
+}
+
+.wd-dish-price {
+    font-family: 'Red Hat Mono', monospace !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: #6E5B54 !important;
+    margin: 3px 0 0 !important;
+}
+
+.wd-plus-btn {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    border-radius: 9999px !important;
+    border: 1px solid #DFC8BF !important;
+    background-color: #FAEBE5 !important;
+    color: #973311 !important;
+    font-size: 20px !important;
+    font-weight: 600 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+    box-shadow: none !important;
+}
     </style>
 
     <!-- Backend Socket.io Client Engine -->
@@ -1241,17 +1410,25 @@ html, body {
                 <span id="modalTableRunningTotal" class="text-lg text-primary font-display font-extrabold">₹0</span>
             </div>
 
-            <div class="grid grid-cols-3 gap-2 pt-1">
-                <button type="button" onclick="actionAddMoreFoodToTable()" class="py-2.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 active:scale-95">
-                    <span class="material-symbols-outlined text-base">add_circle</span> + Add Food
-                </button>
-                <button type="button" onclick="actionShowTableUpiQr()" class="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 active:scale-95 shadow-xs">
-                    <span class="material-symbols-outlined text-base">qr_code_scanner</span> Show UPI QR
-                </button>
-                <button type="button" onclick="actionWaiterForceSettle()" class="py-2.5 bg-red-50 text-error hover:bg-red-100 border border-error/20 rounded-xl font-bold text-[11px] flex flex-col items-center justify-center gap-1 active:scale-95">
-                    <span class="material-symbols-outlined text-base">check_circle</span> Clear Table
-                </button>
-            </div>
+            <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; padding-top:4px;">
+    <button type="button" onclick="actionAddMoreFoodToTable()" class="active:scale-95"
+        style="padding:10px 6px; background:#E0F1F6; color:#005C7A; border:none; border-radius:12px; font-family:'Plus Jakarta Sans','Hind Siliguri',sans-serif; font-weight:700; font-size:11.5px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer; line-height:1.15;">
+        <span class="material-symbols-outlined" style="font-size:18px; line-height:1;">add_circle</span>
+        <span>Add Food</span>
+    </button>
+
+    <button type="button" onclick="actionShowTableUpiQr()" class="active:scale-95"
+        style="padding:10px 6px; background:#036C4F; color:#FFFFFF; border:none; border-radius:12px; font-family:'Plus Jakarta Sans','Hind Siliguri',sans-serif; font-weight:700; font-size:11.5px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer; line-height:1.15; box-shadow:0 2px 8px rgba(3,108,79,0.22);">
+        <span class="material-symbols-outlined" style="font-size:18px; line-height:1;">qr_code_scanner</span>
+        <span>Show UPI QR</span>
+    </button>
+
+    <button type="button" onclick="actionWaiterForceSettle()" class="active:scale-95"
+        style="padding:10px 6px; background:#FFEBEA; color:#B31D1D; border:none; border-radius:12px; font-family:'Plus Jakarta Sans','Hind Siliguri',sans-serif; font-weight:700; font-size:11.5px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer; line-height:1.15;">
+        <span class="material-symbols-outlined" style="font-size:18px; line-height:1;">check_circle</span>
+        <span>Clear Table</span>
+    </button>
+</div>
         </div>
     </div>
 
@@ -2031,51 +2208,58 @@ function renderWaiterDesk() {
 
     // 2. SERVICE CALLS (Stitch Error Soft #FFDAD6 Icon + Rust #973311 Attend)
     const activeCalls = [];
-    for (let k in rawCalls) {
-        const c = rawCalls[k];
-        if (!c) continue;
-        const st = String(c.status || 'pending').toLowerCase();
-        if (st !== 'resolved' && st !== 'completed' && st !== 'done') {
-            activeCalls.push({ key: c.id || k, ...c });
-        }
+for (let k in rawCalls) {
+    const c = rawCalls[k];
+    if (!c) continue;
+    const st = String(c.status || 'pending').toLowerCase();
+    if (st !== 'resolved' && st !== 'completed' && st !== 'done') {
+        activeCalls.push({ key: c.id || k, ...c });
     }
+}
 
-    if (callsBox) {
-        if (activeCalls.length === 0) {
-            callsBox.innerHTML = `<div class="wd-calls-empty">No active service calls.</div>`;
-        } else {
-            activeCalls.forEach(c => {
-                const tNo = c.table_no ?? c.tableNo ?? c.table ?? '1';
-                const reason = String(c.reason || c.type || c.call_type || c.message || 'Waiter Call');
-                const isOvertime = /30\s*min/i.test(reason);
-                const isKitchenReadyCall = /^(food ready|parcel pickup)/i.test(reason.trim());
-                const subText = isOvertime
-                    ? '30 minit er opore bose ache — table check korun'
-                    : (isKitchenReadyCall ? 'Kitchen ready alert — clear korte Attend chapun' : 'Customer requested assistance');
+// EKHANE bosao — Food Ready ar Parcel Pickup call bad diye shudhu customer call rakhbe
+const onlyServiceCalls = activeCalls.filter(c => {
+    const fields = [c.reason, c.title, c.message, c.type, c.call_type];
+    const isKitchenReady = fields.some(v => /^(food\s*ready|parcel\s*pickup)/i.test(String(v || '').trim()));
+    return !isKitchenReady;
+});
 
-                const div = document.createElement('div');
-                div.className = 'wd-calls-card';
-                div.innerHTML = `
-                    <div class="wd-calls-left">
-                        <span class="wd-calls-icon wd-calls-icon-urgent">
-                            <span class="material-symbols-outlined" style="font-size:19px;">${isOvertime ? 'schedule' : 'notifications_active'}</span>
-                        </span>
-                        <div class="wd-calls-body">
-                            <div class="wd-calls-title-row">
-                                <span class="wd-calls-tbadge wd-calls-tbadge-urgent">T-${wdSafeHtml(tNo)}</span>
-                                <h4 class="wd-calls-title">${wdSafeHtml(reason)}</h4>
-                            </div>
-                            <p class="wd-calls-sub">${wdSafeHtml(subText)}</p>
+if (callsBox) {
+    if (onlyServiceCalls.length === 0) {
+        callsBox.innerHTML = `<div class="wd-calls-empty">No active service calls.</div>`;
+    } else {
+        callsBox.innerHTML = '';
+        onlyServiceCalls.forEach(c => {
+            const tNo = c.table_no ?? c.tableNo ?? c.table ?? '1';
+            const reason = String(c.reason || c.type || c.call_type || c.message || 'Waiter Call');
+            const isOvertime = /30\s*min/i.test(reason);
+            const subText = isOvertime
+                ? '30 minit er opore bose ache — table check korun'
+                : 'Customer requested assistance';
+
+            const div = document.createElement('div');
+            div.className = 'wd-calls-card';
+            div.innerHTML = `
+                <div class="wd-calls-left">
+                    <span class="wd-calls-icon wd-calls-icon-urgent">
+                        <span class="material-symbols-outlined" style="font-size:19px;">${isOvertime ? 'schedule' : 'notifications_active'}</span>
+                    </span>
+                    <div class="wd-calls-body">
+                        <div class="wd-calls-title-row">
+                            <span class="wd-calls-tbadge wd-calls-tbadge-urgent">T-${wdSafeHtml(tNo)}</span>
+                            <h4 class="wd-calls-title">${wdSafeHtml(reason)}</h4>
                         </div>
+                        <p class="wd-calls-sub">${wdSafeHtml(subText)}</p>
                     </div>
-                    <button type="button" onclick="resolveServiceCall('${wdSafeJsArg(c.key)}')" class="wd-calls-btn wd-calls-btn-attend">
-                        Attend
-                    </button>
-                `;
-                callsBox.appendChild(div);
-            });
-        }
+                </div>
+                <button type="button" onclick="resolveServiceCall('${wdSafeJsArg(c.key)}')" class="wd-calls-btn wd-calls-btn-attend">
+                    Attend
+                </button>
+            `;
+            callsBox.appendChild(div);
+        });
     }
+}
 
     // 3. READY ITEMS FROM KITCHEN (Stitch Mint #C3F4DD Icon + Emerald #036C4F Pickup)
     const readyByTable = {};
@@ -2127,15 +2311,15 @@ function renderWaiterDesk() {
     }
 
     // Section badge (Service Calls count) + Bottom Nav total badge
-    const urgentEl = document.getElementById('urgentBadge');
-    if (urgentEl) urgentEl.innerText = `${activeCalls.length} Urgent`;
+const urgentEl = document.getElementById('urgentBadge');
+if (urgentEl) urgentEl.innerText = `${onlyServiceCalls.length} Urgent`;
 
-    const totalAlerts = pantryOrders.length + activeCalls.length + readyTables.length;
-    const navBadge = document.getElementById('wdCallsNavBadge');
-    if (navBadge) {
-        navBadge.innerText = String(totalAlerts);
-        navBadge.style.display = totalAlerts > 0 ? 'inline-flex' : 'none';
-    }
+const totalAlerts = pantryOrders.length + onlyServiceCalls.length + readyTables.length;
+const navBadge = document.getElementById('wdCallsNavBadge');
+if (navBadge) {
+    navBadge.innerText = String(totalAlerts);
+    navBadge.style.display = totalAlerts > 0 ? 'inline-flex' : 'none';
+}
 
     if (typeof renderRecentPickupsUI === 'function') {
         renderRecentPickupsUI();
@@ -2406,48 +2590,42 @@ function renderTableGrid() {
 
         // Priority onujayi Stitch Card Theme & Status
         let statusCls = 'wd-table-free';
-        let statusText = 'Free';
-        let iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px; line-height:1;">table_restaurant</span>`;
-        let topRightHtml = `<span class="wd-dot" style="background:var(--wd-secondary);"></span>`;
+let statusLabel = 'Free';
+let iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">table_restaurant</span>`;
+let topBadge = `<span class="wd-dot" style="background:#036C4F;"></span>`;
 
-        if (hasBillReq) {
-            statusCls = 'wd-table-bill';
-            statusText = 'Bill Req';
-            iconHtml = tableTotalAmt > 0
-                ? ''
-                : `<span class="material-symbols-outlined wd-t-icon" style="font-size:20px; line-height:1;">receipt_long</span>`;
-            topRightHtml = isOverstay
-                ? `<span class="wd-t-pill wd-tpill-red">Bill ${timeLabel}</span>`
-                : `<span class="wd-t-pill wd-tpill-rust">Bill</span>`;
-        } else if (hasReady) {
-            statusCls = 'wd-table-ready';
-            statusText = 'Food Ready';
-            iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px; line-height:1;">room_service</span>`;
-            topRightHtml = elapsedMins > 0
-                ? `<span class="wd-t-pill ${isOverstay ? 'wd-tpill-red' : 'wd-tpill-mint'}">${timeLabel}</span>`
-                : `<span class="wd-dot" style="background:var(--wd-secondary);"></span>`;
-        } else if (hasOrdered) {
-            statusCls = 'wd-table-ordered';
-            statusText = 'Ordered';
-            iconHtml = tableTotalAmt > 0
-                ? ''
-                : `<span class="material-symbols-outlined wd-t-icon" style="font-size:20px; line-height:1;">soup_kitchen</span>`;
-            topRightHtml = elapsedMins > 0
-                ? `<span class="wd-t-pill ${isOverstay ? 'wd-tpill-red' : 'wd-tpill-amber'}">${timeLabel}</span>`
-                : `<span class="wd-dot" style="background:#D97706;"></span>`;
-        } else if (hasServed) {
-            statusCls = 'wd-table-running';
-            statusText = 'Running';
-            iconHtml = '';
-            topRightHtml = elapsedMins > 0
-                ? `<span class="wd-t-pill ${isOverstay ? 'wd-tpill-red' : 'wd-tpill-teal'}">${timeLabel}</span>`
-                : `<span class="wd-dot" style="background:var(--wd-tertiary);"></span>`;
-        } else if (isDirty) {
-            statusCls = 'wd-table-dirty';
-            statusText = 'Dirty';
-            iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px; line-height:1;">cleaning_services</span>`;
-            topRightHtml = `<span class="wd-dot" style="background:var(--wd-error);"></span>`;
-        }
+if (isFoodReady) {
+    statusCls = 'wd-table-ready';
+    statusLabel = 'Food Ready';
+    iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">room_service</span>`;
+    topBadge = mins > 0
+        ? `<span class="wd-t-pill ${mins >= 30 ? 'wd-tpill-red' : 'wd-tpill-mint'}">${mins}m</span>`
+        : `<span class="wd-dot" style="background:#036C4F;"></span>`;
+} else if (isDirty) {
+    statusCls = 'wd-table-dirty';
+    statusLabel = 'Dirty';
+    iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">cleaning_services</span>`;
+    topBadge = `<span class="wd-dot" style="background:#B31D1D;"></span>`;
+} else if (isBillReq) {
+    statusCls = 'wd-table-bill';
+    statusLabel = 'Bill Req';
+    iconHtml = '';
+    topBadge = `<span class="wd-t-pill wd-tpill-rust">Bill</span>`;
+} else if (isOrdered) {
+    statusCls = 'wd-table-ordered';
+    statusLabel = 'Ordered';
+    iconHtml = '';
+    topBadge = mins > 0
+        ? `<span class="wd-t-pill wd-tpill-amber">${mins}m</span>`
+        : `<span class="wd-dot" style="background:#B45309;"></span>`;
+} else if (isRunning) {
+    statusCls = 'wd-table-running';
+    statusLabel = 'Running';
+    iconHtml = '';
+    topBadge = mins > 0
+        ? `<span class="wd-t-pill wd-tpill-teal">${mins}m</span>`
+        : `<span class="wd-dot" style="background:#005C7A;"></span>`;
+}
 
         const displayTitle = /^T/i.test(tStr) ? tStr : `T${tStr}`;
         const amountHtml = (isOccupied && tableTotalAmt > 0)
@@ -3327,11 +3505,14 @@ function renderWaiterCallsTab({ pantry = [], serviceCalls = [], readyOrders = []
 }
 
 function renderWaiterDishCard(item) {
-    const isVeg = item?.is_veg !== false && String(item?.veg_type || item?.food_type || 'veg').toLowerCase() !== 'non-veg';
+    const isVeg =
+        item?.is_veg !== false &&
+        item?.is_veg !== 0 &&
+        !/non[\s-]?veg/i.test(String(item?.veg_type || item?.food_type || item?.type || ''));
     const price = Number(item?.price || 0).toFixed(2);
     return `
         <div class="wd-dish-card">
-            <div style="display:flex; align-items:center; gap:11px; min-width:0;">
+            <div style="display:flex; align-items:center; gap:11px; min-width:0; flex:1;">
                 <span class="${isVeg ? 'wd-veg-mark' : 'wd-nonveg-mark'}"></span>
                 <div style="min-width:0;">
                     <p class="wd-dish-name">${wdEsc(item.name || item.item_name)}</p>
@@ -3442,6 +3623,25 @@ function renderActiveSplitsInModal() {
     `).join('');
 }
 
+async function syncSplitToServer(parentNo, createdSplits) {
+    const restId = String(sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '').trim();
+    const base = (!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+        ? 'https://order-track-qibw.onrender.com'
+        : window.location.origin.replace(/\/+$/, '');
+    const token = sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token') || '';
+
+    const res = await fetch(`${base}/api/tables/split`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            ...(restId ? { 'x-restaurant-id': restId } : {}),
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ restaurantId: restId, parentTable: parentNo, splits: createdSplits })
+    });
+    if (!res.ok) throw new Error(`Split API ${res.status}`);
+}
+
 function confirmCreateSplitTable() {
     const parentNo = String(document.getElementById('wdSplitParentSelect')?.value || '')
         .replace(/^table\s*/i, '')
@@ -3460,6 +3660,13 @@ function confirmCreateSplitTable() {
     const current = typeof getSavedSplitTables === 'function' ? getSavedSplitTables() : [];
     const updated = Array.from(new Set([...current, ...created]));
     saveSplitTables(updated);
+
+    // ✅ EKHANE BOSAO (saveSplitTables-er thik niche)
+    syncSplitToServer(parentNo, created).catch(err => {
+        console.error('Split sync failed:', err);
+        alert('Server-e split save hoyni — QR scan-e dekhabe na.');
+    });
+
     syncSplitTablesToDropdown(updated);
 
     const mainSel =
@@ -3483,6 +3690,21 @@ function removeSplitTable(splitName) {
     const updated = (typeof getSavedSplitTables === 'function' ? getSavedSplitTables() : [])
         .filter(n => String(n).trim() !== target);
     saveSplitTables(updated);
+
+    // ✅ EKHANE BOSAO (saveSplitTables-er thik niche)
+    const restId = String(sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '').trim();
+    const base = (!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+        ? 'https://order-track-qibw.onrender.com'
+        : window.location.origin.replace(/\/+$/, '');
+    const token = sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token') || '';
+
+    fetch(`${base}/api/tables/split/${encodeURIComponent(target)}?restaurantId=${encodeURIComponent(restId)}`, {
+        method: 'DELETE',
+        headers: {
+            ...(restId ? { 'x-restaurant-id': restId } : {}),
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        }
+    }).catch(err => console.error('Split delete failed:', err));
 
     const mainSel =
         document.getElementById('wdTargetTableSelect') ||
@@ -3779,6 +4001,45 @@ function refreshAfterSplitChange() {
         }
     }
 }
+
+function isCustomerServiceCall(call) {
+    if (!call || typeof call !== 'object') return false;
+    const combined = [
+        call.reason,
+        call.message,
+        call.title,
+        call.type,
+        call.category
+    ].filter(Boolean).join(' ').toLowerCase();
+
+    if (/food\s*ready|parcel\s*pickup/.test(combined)) {
+        return false;
+    }
+    return true;
+}
+
+async function loadSplitsFromServer() {
+    const restId = String(sessionStorage.getItem('CV_LOGGED_REST_ID') || localStorage.getItem('restaurantId') || '').trim();
+    if (!restId) return;
+    const base = (!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+        ? 'https://order-track-qibw.onrender.com'
+        : window.location.origin.replace(/\/+$/, '');
+
+    try {
+        const res = await fetch(`${base}/api/tables/splits?restaurantId=${encodeURIComponent(restId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const serverSplits = (data?.splits || []).map(r => String(r.split_name || r).trim()).filter(Boolean);
+        saveSplitTables(serverSplits);
+        if (typeof renderSplitCardsFallback === 'function') renderSplitCardsFallback();
+    } catch (err) {
+        console.warn('Load splits failed:', err);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', loadSplitsFromServer);
+
+
     </script>
 </body>
 </html>
