@@ -3106,29 +3106,271 @@ if (!window._waiterTableTimerStarted) {
             document.getElementById('tableSplitManagerModal').classList.remove('flex');
         }
 
-        function executeTableSplit() {
-            const baseTable = document.getElementById('splitBaseTableSelect').value;
-            const partsCount = parseInt(document.getElementById('splitPartCountSelect').value) || 2;
-            const alphabet = ['A', 'B', 'C', 'D'];
-            const subTables = [];
+        function normalizeSplitBaseKey(raw) {
+    return String(raw ?? '')
+        .replace(/^table\s*/i, '')
+        .replace(/^t(?=\d)/i, '')
+        .trim();
+}
 
-            for (let i = 0; i < partsCount; i++) {
-                subTables.push(`${baseTable}${alphabet[i]}`);
+function getSplitApiContext() {
+    const restId = String(
+        sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+        sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+        localStorage.getItem('restaurantId') ||
+        ''
+    ).trim();
+
+    const base = (typeof getWaiterApiBase === 'function')
+        ? getWaiterApiBase()
+        : (typeof API_BASE_URL !== 'undefined' && API_BASE_URL
+            ? String(API_BASE_URL).replace(/\/+$/, '')
+            : ((!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+                ? 'https://order-track-qibw.onrender.com'
+                : window.location.origin.replace(/\/+$/, '')));
+
+    const token = sessionStorage.getItem('CV_AUTH_TOKEN') || localStorage.getItem('token') || '';
+    const headers = {
+        'Content-Type': 'application/json',
+        ...(restId ? { 'x-restaurant-id': restId } : {}),
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+    };
+
+    return { restId, base, headers };
+}
+
+function getSplitMapStorageKey() {
+    const { restId } = getSplitApiContext();
+    return `WAITER_ACTIVE_SPLIT_MAP_${restId || 'default'}`;
+}
+
+function getMutableSplitMap() {
+    if (typeof activeSplitTablesMap === 'undefined' || !activeSplitTablesMap || typeof activeSplitTablesMap !== 'object') {
+        window.activeSplitTablesMap = {};
+        return window.activeSplitTablesMap;
+    }
+    return activeSplitTablesMap;
+}
+
+function saveActiveSplitMapToStorage() {
+    const { restId } = getSplitApiContext();
+    const map = getMutableSplitMap();
+    try {
+        localStorage.setItem(getSplitMapStorageKey(), JSON.stringify(map));
+        // Purono fallback key clean kore dewa holo jate revert-er por ghost card na ashe
+        localStorage.removeItem(`WAITER_SPLIT_TABLES_${restId || 'default'}`);
+    } catch {}
+}
+
+function restoreActiveSplitMapFromStorage() {
+    const map = getMutableSplitMap();
+    try {
+        const saved = JSON.parse(localStorage.getItem(getSplitMapStorageKey()) || '{}');
+        if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+            Object.keys(map).forEach(k => delete map[k]);
+            Object.entries(saved).forEach(([k, v]) => {
+                if (Array.isArray(v) && v.length > 0) {
+                    map[normalizeSplitBaseKey(k)] = v.map(x => String(x).trim()).filter(Boolean);
+                }
+            });
+        }
+    } catch {}
+}
+
+function syncActiveSplitsToTargetDropdown(selectValue = '') {
+    const sel =
+        document.getElementById('wdTargetTableSelect') ||
+        document.getElementById('targetTableSelect') ||
+        document.querySelector('#waiterTabMenu select');
+    if (!sel) return;
+
+    const prevVal = selectValue || sel.value;
+    const map = getMutableSplitMap();
+
+    // Ager injected split option-gulo clear koro (clean sync)
+    sel.querySelectorAll('option[data-split-sub="1"]').forEach(opt => opt.remove());
+
+    const existingValues = new Set(Array.from(sel.options).map(o => String(o.value).trim()));
+
+    Object.entries(map).forEach(([parentKey, subTables]) => {
+        if (!Array.isArray(subTables) || subTables.length === 0) return;
+
+        const parentNorm = normalizeSplitBaseKey(parentKey);
+        const parentOpt = Array.from(sel.options).find(
+            o => normalizeSplitBaseKey(o.value) === parentNorm && o.dataset.splitSub !== '1'
+        );
+
+        let anchor = parentOpt || null;
+        subTables.forEach(sub => {
+            const subStr = String(sub).trim();
+            if (!subStr || existingValues.has(subStr)) return;
+
+            const opt = document.createElement('option');
+            opt.value = subStr;
+            opt.textContent = `Table ${subStr}`;
+            opt.dataset.splitSub = '1';
+
+            if (anchor && anchor.parentNode === sel) {
+                anchor.insertAdjacentElement('afterend', opt);
+                anchor = opt;
+            } else {
+                sel.appendChild(opt);
             }
+            existingValues.add(subStr);
+        });
+    });
 
-            activeSplitTablesMap[baseTable] = subTables;
-            alert(`✅ Table ${baseTable} split into: ${subTables.join(', ')}!`);
-            closeTableSplitManagerModal();
-            renderTableGrid();
-        }
+    if (prevVal && Array.from(sel.options).some(o => String(o.value).trim() === String(prevVal).trim())) {
+        sel.value = prevVal;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        if (typeof onTargetTableChange === 'function') onTargetTableChange(prevVal);
+    }
+}
 
-        function revertTableSplit() {
-            const baseTable = document.getElementById('splitBaseTableSelect').value;
-            delete activeSplitTablesMap[baseTable];
-            alert(`Table ${baseTable} merged back to a single table.`);
-            closeTableSplitManagerModal();
-            renderTableGrid();
+async function syncSplitsFromServer() {
+    const { restId, base, headers } = getSplitApiContext();
+    if (!restId) return;
+
+    try {
+        const res = await fetch(`${base}/api/tables/splits?restaurantId=${encodeURIComponent(restId)}`, { headers });
+        if (!res.ok) return; // Backend route na thakle localStorage map intact thakbe
+
+        const data = await res.json();
+        const rows = Array.isArray(data?.splits) ? data.splits : [];
+        const nextMap = {};
+
+        rows.forEach(r => {
+            const p = normalizeSplitBaseKey(r.parent_table);
+            const s = String(r.split_name || '').trim();
+            if (!p || !s) return;
+            if (!nextMap[p]) nextMap[p] = [];
+            if (!nextMap[p].includes(s)) nextMap[p].push(s);
+        });
+
+        const map = getMutableSplitMap();
+        Object.keys(map).forEach(k => delete map[k]);
+        Object.assign(map, nextMap);
+
+        saveActiveSplitMapToStorage();
+        syncActiveSplitsToTargetDropdown();
+        if (typeof renderTableGrid === 'function') renderTableGrid();
+    } catch (err) {
+        console.warn('Split server sync skipped:', err);
+    }
+}
+
+async function executeTableSplit() {
+    const rawBase = document.getElementById('splitBaseTableSelect')?.value || '';
+    const baseKey = normalizeSplitBaseKey(rawBase);
+    const partsCount = Math.min(4, Math.max(2, parseInt(document.getElementById('splitPartCountSelect')?.value, 10) || 2));
+
+    if (!baseKey) {
+        alert('Age main table select koro.');
+        return;
+    }
+
+    const alphabet = ['A', 'B', 'C', 'D'];
+    const subTables = [];
+    for (let i = 0; i < partsCount; i++) {
+        subTables.push(`${baseKey}${alphabet[i]}`);
+    }
+
+    const map = getMutableSplitMap();
+    const prevSplits = Array.isArray(map[baseKey]) ? [...map[baseKey]] : [];
+
+    // Purono split count besi hole (jemon 4 theke 2 korle) extra split server theke muche dewa
+    const removedSubs = prevSplits.filter(s => !subTables.includes(s));
+
+    map[baseKey] = subTables;
+    if (rawBase && rawBase !== baseKey) delete map[rawBase];
+
+    saveActiveSplitMapToStorage();
+    syncActiveSplitsToTargetDropdown(subTables[0]);
+
+    if (typeof closeTableSplitManagerModal === 'function') closeTableSplitManagerModal();
+    if (typeof renderTableGrid === 'function') renderTableGrid();
+
+    // Backend sync (QR scan & onno phone-e dekhate)
+    let syncedToServer = false;
+    try {
+        const { restId, base, headers } = getSplitApiContext();
+        for (const oldSub of removedSubs) {
+            await fetch(`${base}/api/tables/split/${encodeURIComponent(oldSub)}?restaurantId=${encodeURIComponent(restId)}`, {
+                method: 'DELETE',
+                headers
+            }).catch(() => {});
         }
+        const res = await fetch(`${base}/api/tables/split`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                restaurantId: restId,
+                parentTable: baseKey,
+                splits: subTables
+            })
+        });
+        syncedToServer = res.ok;
+        if (!res.ok) {
+            console.warn(`Split backend sync failed (${res.status}). Saved locally only.`);
+        }
+    } catch (err) {
+        console.warn('Split backend network error (saved locally):', err);
+    }
+
+    alert(
+        syncedToServer
+            ? `✅ Table ${baseKey} split into: ${subTables.join(', ')} (QR & Waiter synced)!`
+            : `✅ Table ${baseKey} split into: ${subTables.join(', ')} (ei phone-e saved; QR-e dekhate server route add korte hobe).`
+    );
+}
+
+async function revertTableSplit() {
+    const rawBase = document.getElementById('splitBaseTableSelect')?.value || '';
+    const baseKey = normalizeSplitBaseKey(rawBase);
+
+    if (!baseKey) {
+        alert('Age main table select koro.');
+        return;
+    }
+
+    const map = getMutableSplitMap();
+    const prevSplits = Array.isArray(map[baseKey])
+        ? [...map[baseKey]]
+        : (Array.isArray(map[rawBase]) ? [...map[rawBase]] : []);
+
+    delete map[baseKey];
+    if (rawBase && rawBase !== baseKey) delete map[rawBase];
+
+    saveActiveSplitMapToStorage();
+    syncActiveSplitsToTargetDropdown(baseKey);
+
+    if (typeof closeTableSplitManagerModal === 'function') closeTableSplitManagerModal();
+    if (typeof renderTableGrid === 'function') renderTableGrid();
+
+    // Backend thekeo split remove
+    try {
+        const { restId, base, headers } = getSplitApiContext();
+        for (const sub of prevSplits) {
+            await fetch(`${base}/api/tables/split/${encodeURIComponent(sub)}?restaurantId=${encodeURIComponent(restId)}`, {
+                method: 'DELETE',
+                headers
+            }).catch(() => {});
+        }
+    } catch (err) {
+        console.warn('Revert split backend error:', err);
+    }
+
+    alert(`Table ${baseKey} merged back to a single table.`);
+}
+
+// Page load-e saved split restore + server sync
+document.addEventListener('DOMContentLoaded', () => {
+    restoreActiveSplitMapFromStorage();
+    syncActiveSplitsToTargetDropdown();
+    if (typeof renderTableGrid === 'function') renderTableGrid();
+    syncSplitsFromServer();
+});
+
 
         function logoutDevice() {
             if (confirm("Release Waiter Device slot?")) {
