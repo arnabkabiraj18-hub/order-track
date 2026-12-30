@@ -1014,21 +1014,16 @@ html, body {
 
 /* Table grid-er baire kono extra box/border thakbe na */
 #waiterTabTables .wd-table-grid,
-#wdTablesGrid,
-#tablesGrid,
-#tableGrid {
+#tableGrid,
+#wdTablesGrid {
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
     background: transparent !important;
-    padding: 2px 0 !important;
 }
 
-/* Table card-er mota border ar Tailwind ring sorate clean borderless look */
 .wd-table-card,
-#wdTablesGrid > *,
-#tablesGrid > *,
-#tableGrid > * {
+.wd-table-overstay {
     border: none !important;
     outline: none !important;
     --tw-ring-shadow: 0 0 #0000 !important;
@@ -1037,55 +1032,34 @@ html, body {
     box-shadow: 0 2px 10px rgba(47, 36, 32, 0.06) !important;
 }
 
-/* 6-ta status-er Stitch theme colors */
-.wd-table-free {
-    background-color: #FFFFFF !important;
-}
+.wd-table-free { background-color: #FFFFFF !important; }
 .wd-table-free .wd-t-title { color: #2F2420 !important; }
-.wd-table-free .wd-t-status,
-.wd-table-free .wd-t-icon { color: #036C4F !important; }
+.wd-table-free .wd-t-status, .wd-table-free .wd-t-icon { color: #036C4F !important; }
 
-.wd-table-ready {
-    background-color: #C3F4DD !important;
-}
-.wd-table-ready .wd-t-title,
-.wd-table-ready .wd-t-status,
-.wd-table-ready .wd-t-icon { color: #024a36 !important; }
+.wd-table-ready { background-color: #C3F4DD !important; }
+.wd-table-ready .wd-t-title, .wd-table-ready .wd-t-status, .wd-table-ready .wd-t-icon { color: #024a36 !important; }
 
-.wd-table-ordered {
-    background-color: #FEF3DC !important;
-}
+.wd-table-ordered { background-color: #FEF3DC !important; }
 .wd-table-ordered .wd-t-title { color: #2F2420 !important; }
-.wd-table-ordered .wd-t-status,
-.wd-table-ordered .wd-t-icon { color: #9A4A06 !important; }
+.wd-table-ordered .wd-t-status, .wd-table-ordered .wd-t-icon { color: #9A4A06 !important; }
 
-.wd-table-running {
-    background-color: #FFFFFF !important;
-}
+.wd-table-running { background-color: #FFFFFF !important; }
 .wd-table-running .wd-t-title { color: #2F2420 !important; }
-.wd-table-running .wd-t-status,
-.wd-table-running .wd-t-icon { color: #005C7A !important; }
+.wd-table-running .wd-t-status, .wd-table-running .wd-t-icon { color: #005C7A !important; }
 
-.wd-table-bill {
-    background-color: #FFF3EE !important;
-}
+.wd-table-bill { background-color: #FFF3EE !important; }
 .wd-table-bill .wd-t-title { color: #2F2420 !important; }
-.wd-table-bill .wd-t-status,
-.wd-table-bill .wd-t-icon { color: #973311 !important; }
+.wd-table-bill .wd-t-status, .wd-table-bill .wd-t-icon { color: #973311 !important; }
 
-.wd-table-dirty {
-    background-color: #FFEBEA !important;
-}
-.wd-table-dirty .wd-t-title,
-.wd-table-dirty .wd-t-status,
-.wd-table-dirty .wd-t-icon { color: #B31D1D !important; }
+.wd-table-dirty { background-color: #FFEBEA !important; }
+.wd-table-dirty .wd-t-title, .wd-table-dirty .wd-t-status, .wd-table-dirty .wd-t-icon { color: #B31D1D !important; }
 
-/* Status time pills */
 .wd-tpill-mint  { background-color: #036C4F !important; color: #FFFFFF !important; }
 .wd-tpill-amber { background-color: #B45309 !important; color: #FFFFFF !important; }
 .wd-tpill-teal  { background-color: #005C7A !important; color: #FFFFFF !important; }
 .wd-tpill-rust  { background-color: #973311 !important; color: #FFFFFF !important; }
 .wd-tpill-red   { background-color: #B31D1D !important; color: #FFFFFF !important; }
+
 
 .wd-menu-list {
     display: flex !important;
@@ -2485,8 +2459,12 @@ function renderTableGrid() {
 
     const displayKeys = [];
     baseKeys.forEach(t => {
-        if (splitsObj[t] && Array.isArray(splitsObj[t]) && splitsObj[t].length > 0) {
-            displayKeys.push(...splitsObj[t]);
+        const tNorm = (typeof normalizeTableKey === 'function')
+            ? normalizeTableKey(t)
+            : String(t).trim().toUpperCase().replace(/^T/, '');
+        const splitList = splitsObj[t] || splitsObj[tNorm] || splitsObj[`T${tNorm}`];
+        if (Array.isArray(splitList) && splitList.length > 0) {
+            displayKeys.push(...splitList);
         } else {
             displayKeys.push(t);
         }
@@ -2588,48 +2566,51 @@ function renderTableGrid() {
             ? `${Math.floor(elapsedMins / 60)}h ${elapsedMins % 60}m`
             : `${elapsedMins}m`;
 
-        // Priority onujayi Stitch Card Theme & Status
+        // Priority onujayi exact Stitch Card Theme & Status (sob real variable diye)
         let statusCls = 'wd-table-free';
-let statusLabel = 'Free';
-let iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">table_restaurant</span>`;
-let topBadge = `<span class="wd-dot" style="background:#036C4F;"></span>`;
+        let statusLabel = 'Free';
+        let iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">table_restaurant</span>`;
+        let topBadge = `<span class="wd-dot" style="background:#036C4F;"></span>`;
 
-// if (isFoodReady) {
-//     statusCls = 'wd-table-ready';
-//     statusLabel = 'Food Ready';
-//     iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">room_service</span>`;
-//     topBadge = mins > 0
-//         ? `<span class="wd-t-pill ${mins >= 30 ? 'wd-tpill-red' : 'wd-tpill-mint'}">${mins}m</span>`
-//         : `<span class="wd-dot" style="background:#036C4F;"></span>`;
-// } else if (isDirty) {
-//     statusCls = 'wd-table-dirty';
-//     statusLabel = 'Dirty';
-//     iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">cleaning_services</span>`;
-//     topBadge = `<span class="wd-dot" style="background:#B31D1D;"></span>`;}
-     if (isBillReq) {
-    statusCls = 'wd-table-bill';
-    statusLabel = 'Bill Req';
-    iconHtml = '';
-    topBadge = `<span class="wd-t-pill wd-tpill-rust">Bill</span>`;
-} else if (isOrdered) {
-    statusCls = 'wd-table-ordered';
-    statusLabel = 'Ordered';
-    iconHtml = '';
-    topBadge = mins > 0
-        ? `<span class="wd-t-pill wd-tpill-amber">${mins}m</span>`
-        : `<span class="wd-dot" style="background:#B45309;"></span>`;
-} else if (isRunning) {
-    statusCls = 'wd-table-running';
-    statusLabel = 'Running';
-    iconHtml = '';
-    topBadge = mins > 0
-        ? `<span class="wd-t-pill wd-tpill-teal">${mins}m</span>`
-        : `<span class="wd-dot" style="background:#005C7A;"></span>`;
-}
+        if (hasReady) {
+            statusCls = 'wd-table-ready';
+            statusLabel = 'Food Ready';
+            iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">room_service</span>`;
+            topBadge = elapsedMins > 0
+                ? `<span class="wd-t-pill ${isOverstay ? 'wd-tpill-red' : 'wd-tpill-mint'}">${timeLabel}</span>`
+                : `<span class="wd-dot" style="background:#036C4F;"></span>`;
+        } else if (hasBillReq) {
+            statusCls = 'wd-table-bill';
+            statusLabel = 'Bill Req';
+            iconHtml = '';
+            topBadge = `<span class="wd-t-pill wd-tpill-rust">Bill</span>`;
+        } else if (hasOrdered) {
+            statusCls = 'wd-table-ordered';
+            statusLabel = 'Ordered';
+            iconHtml = '';
+            topBadge = elapsedMins > 0
+                ? `<span class="wd-t-pill wd-tpill-amber">${timeLabel}</span>`
+                : `<span class="wd-dot" style="background:#B45309;"></span>`;
+        } else if (hasServed || isOccupied) {
+            statusCls = 'wd-table-running';
+            statusLabel = 'Running';
+            iconHtml = '';
+            topBadge = elapsedMins > 0
+                ? `<span class="wd-t-pill wd-tpill-teal">${timeLabel}</span>`
+                : `<span class="wd-dot" style="background:#005C7A;"></span>`;
+        } else if (isDirty) {
+            statusCls = 'wd-table-dirty';
+            statusLabel = 'Dirty';
+            iconHtml = `<span class="material-symbols-outlined wd-t-icon" style="font-size:21px;line-height:1;">cleaning_services</span>`;
+            topBadge = `<span class="wd-dot" style="background:#B31D1D;"></span>`;
+        }
 
         const displayTitle = /^T/i.test(tStr) ? tStr : `T${tStr}`;
         const amountHtml = (isOccupied && tableTotalAmt > 0)
             ? `<p class="wd-t-amount">₹${Math.round(tableTotalAmt).toLocaleString('en-IN')}</p>`
+            : '';
+        const titleColorStyle = (isSplitSubTable && statusCls !== 'wd-table-ready' && statusCls !== 'wd-table-dirty')
+            ? 'color:#973311;'
             : '';
 
         const d = document.createElement('button');
@@ -2643,18 +2624,22 @@ let topBadge = `<span class="wd-dot" style="background:#036C4F;"></span>`;
 
         d.innerHTML = `
             <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:6px; width:100%;">
-                <p class="wd-t-title" style="${isSplitSubTable ? 'color:var(--wd-primary);' : ''}">${esc(displayTitle)}</p>
-                ${topRightHtml}
+                <p class="wd-t-title" style="${titleColorStyle}">${esc(displayTitle)}</p>
+                ${topBadge}
             </div>
             <div style="display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%;">
                 ${iconHtml}
                 ${amountHtml}
-                <p class="wd-t-status">${statusText}</p>
+                <p class="wd-t-status">${statusLabel}</p>
             </div>
         `;
         grid.appendChild(d);
     });
-    if (typeof renderSplitCardsFallback === 'function') renderSplitCardsFallback();
+
+    // activeSplitTablesMap khali thaklei shudhu fallback split run hobe (duplicate avoid korte)
+    if (Object.keys(splitsObj).length === 0 && typeof renderSplitCardsFallback === 'function') {
+        renderSplitCardsFallback();
+    }
 }
 
 // Proti 30 second por por table timer update o 30-min overstay check
