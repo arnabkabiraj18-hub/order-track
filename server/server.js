@@ -1474,7 +1474,7 @@ let tableSplitsReady = false;
 
 async function ensureTableSplitsSchema() {
     if (tableSplitsReady) return;
-    await db.query(`
+    await pool.query(`
         CREATE TABLE IF NOT EXISTS table_splits (
             id SERIAL PRIMARY KEY,
             restaurant_id TEXT NOT NULL,
