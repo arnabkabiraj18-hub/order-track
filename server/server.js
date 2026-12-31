@@ -1494,11 +1494,11 @@ app.get('/api/tables/splits', async (req, res) => {
         if (!restId) return res.status(400).json({ error: 'restaurantId missing' });
 
         const rows = parentTable
-            ? (await db.query(
+            ? (await pool.query(
                 'SELECT parent_table, split_name FROM table_splits WHERE restaurant_id = $1 AND parent_table = $2 ORDER BY split_name ASC',
                 [restId, parentTable]
             )).rows
-            : (await db.query(
+            : (await pool.query(
                 'SELECT parent_table, split_name FROM table_splits WHERE restaurant_id = $1 ORDER BY parent_table, split_name ASC',
                 [restId]
             )).rows;
@@ -1524,7 +1524,7 @@ app.post('/api/tables/split', async (req, res) => {
         for (const s of splits) {
             const cleanSplit = String(s).trim();
             if (!cleanSplit) continue;
-            await db.query(
+            await pool.query(
                 `INSERT INTO table_splits (restaurant_id, parent_table, split_name)
                  VALUES ($1, $2, $3)
                  ON CONFLICT (restaurant_id, split_name) DO NOTHING`,
@@ -1546,7 +1546,7 @@ app.delete('/api/tables/split/:splitName', async (req, res) => {
         const splitName = String(req.params.splitName || '').trim();
         if (!restId || !splitName) return res.status(400).json({ error: 'Missing params' });
 
-        await db.query(
+        await pool.query(
             'DELETE FROM table_splits WHERE restaurant_id = $1 AND split_name = $2',
             [restId, splitName]
         );

@@ -1996,9 +1996,14 @@ function isDirectPantryItem(name, category) {
                 myDeviceId = 'WTR_' + Math.random().toString(36).substr(2, 6);
                 localStorage.setItem('CV_WAITER_DEV_ID', myDeviceId);
             }
-            document.getElementById('deviceTokenDisplay').innerText = myDeviceId;
-            document.getElementById('slotBadge').innerText = `Slot 1/${MAX_ALLOWED_DEVICES} Active`;
-            document.getElementById('waiterSlotTitle').innerText = `Waiter Terminal #1`;
+            const tokenEl = document.getElementById('deviceTokenDisplay');
+                if (tokenEl) tokenEl.innerText = myDeviceId;
+
+            const slotEl = document.getElementById('slotBadge') || document.getElementById('wdSlotBadge');
+                if (slotEl) slotEl.innerText = `Slot 1/${MAX_ALLOWED_DEVICES}`;
+
+            const titleEl = document.getElementById('waiterSlotTitle');
+                if (titleEl) titleEl.innerText = 'Waiter Terminal #1';
         }
         initDeviceGuard();
 
