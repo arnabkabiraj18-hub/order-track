@@ -3311,7 +3311,8 @@ async function executeTableSplit() {
         });
         syncedToServer = res.ok;
         if (!res.ok) {
-            console.warn(`Split backend sync failed (${res.status}). Saved locally only.`);
+            const errText = await res.text().catch(() => '');
+            console.warn(`Split backend sync failed (${res.status}): ${errText}. Saved locally only.`);
         }
     } catch (err) {
         console.warn('Split backend network error (saved locally):', err);

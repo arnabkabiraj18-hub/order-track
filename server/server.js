@@ -1470,31 +1470,27 @@ app.post(['/api/orders', '/api/public/orders'], async (req, res) => {
 });
 
 //==================== SPLIT TABLE ==============================
-let splitTableReady = null;
-function ensureTableSplits() {
-    if (!splitTableReady) {
-        splitTableReady = db.query(`
-            CREATE TABLE IF NOT EXISTS table_splits (
-                id SERIAL PRIMARY KEY,
-                restaurant_id TEXT NOT NULL,
-                parent_table TEXT NOT NULL,
-                split_name TEXT NOT NULL,
-                UNIQUE (restaurant_id, split_name)
-            )
-        `).catch(err => {
-            splitTableReady = null;
-            throw err;
-        });
-    }
-    return splitTableReady;
+let tableSplitsReady = false;
+
+async function ensureTableSplitsSchema() {
+    if (tableSplitsReady) return;
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS table_splits (
+            id SERIAL PRIMARY KEY,
+            restaurant_id TEXT NOT NULL,
+            parent_table TEXT NOT NULL,
+            split_name TEXT NOT NULL,
+            UNIQUE (restaurant_id, split_name)
+        )
+    `);
+    tableSplitsReady = true;
 }
 
-// 1. Customer QR menu & Waiter dujonei active splits dekhte parbe
 app.get('/api/tables/splits', async (req, res) => {
     try {
-        await ensureTableSplits();
+        await ensureTableSplitsSchema();
         const restId = String(req.headers['x-restaurant-id'] || req.query.restaurantId || '').trim();
-        const parentTable = String(req.query.table || '').replace(/^table\s*/i, '').replace(/^T/i, '').trim();
+        const parentTable = String(req.query.table || '').replace(/^table\s*/i, '').replace(/^t(?=\d)/i, '').trim();
         if (!restId) return res.status(400).json({ error: 'restaurantId missing' });
 
         const rows = parentTable
@@ -1510,16 +1506,15 @@ app.get('/api/tables/splits', async (req, res) => {
         res.json({ splits: rows });
     } catch (err) {
         console.error('GET /api/tables/splits error:', err);
-        res.status(500).json({ error: 'Failed to load splits' });
+        res.status(500).json({ error: err.message });
     }
 });
 
-// 2. Waiter Split create korle DB-te save hobe
 app.post('/api/tables/split', async (req, res) => {
     try {
-        await ensureTableSplits();
+        await ensureTableSplitsSchema();
         const restId = String(req.headers['x-restaurant-id'] || req.body?.restaurantId || '').trim();
-        const parentTable = String(req.body?.parentTable || '').replace(/^table\s*/i, '').replace(/^T/i, '').trim();
+        const parentTable = String(req.body?.parentTable || '').replace(/^table\s*/i, '').replace(/^t(?=\d)/i, '').trim();
         const splits = Array.isArray(req.body?.splits) ? req.body.splits : [];
 
         if (!restId || !parentTable || splits.length === 0) {
@@ -1540,14 +1535,13 @@ app.post('/api/tables/split', async (req, res) => {
         res.json({ ok: true, parentTable, splits });
     } catch (err) {
         console.error('POST /api/tables/split error:', err);
-        res.status(500).json({ error: 'Failed to save split' });
+        res.status(500).json({ error: err.message });
     }
 });
 
-// 3. Split table close/remove korle DB theke delete hobe
 app.delete('/api/tables/split/:splitName', async (req, res) => {
     try {
-        await ensureTableSplits();
+        await ensureTableSplitsSchema();
         const restId = String(req.headers['x-restaurant-id'] || req.query.restaurantId || '').trim();
         const splitName = String(req.params.splitName || '').trim();
         if (!restId || !splitName) return res.status(400).json({ error: 'Missing params' });
@@ -1559,7 +1553,7 @@ app.delete('/api/tables/split/:splitName', async (req, res) => {
         res.json({ ok: true });
     } catch (err) {
         console.error('DELETE /api/tables/split error:', err);
-        res.status(500).json({ error: 'Failed to delete split' });
+        res.status(500).json({ error: err.message });
     }
 });
 
