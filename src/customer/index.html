@@ -2256,57 +2256,147 @@ if (typeof io === 'function') {
                 alert("❌ নেটওয়ার্ক সমস্যার কারণে কল যায়নি।");
             }
         }
+    </script>
+    <script>
+(async function checkQrSplitTable() {
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashQuery = window.location.hash.includes('?')
+        ? window.location.hash.split('?').slice(1).join('?')
+        : '';
+    const hashParams = new URLSearchParams(hashQuery);
 
-        async function checkActiveSplitForQrTable(apiBase, restaurantId, scannedTableNo, onSelectSplit) {
-    const baseTable = String(scannedTableNo || '').replace(/^table\s*/i, '').replace(/^T/i, '').trim();
+    const restKeys = ['restaurantId', 'restId', 'restaurant_id', 'rest_id', 'restaurant', 'rest', 'res', 'rid', 'r'];
+    let restId = '';
+    for (const k of restKeys) {
+        const v = searchParams.get(k) || hashParams.get(k);
+        if (v && v.trim()) {
+            restId = v.trim();
+            break;
+        }
+    }
+    if (!restId) {
+        restId = String(
+            (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID) ||
+            localStorage.getItem('restaurantId') ||
+            sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+            sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+            ''
+        ).trim();
+    }
+
+    const tableKeys = ['table', 'tableNo', 'table_no', 'tableNumber', 'table_number', 'tableId', 'table_id', 'tbl', 't'];
+    let tableParamKey = '';
+    let rawTable = '';
+    let inHash = false;
+    for (const k of tableKeys) {
+        const sv = searchParams.get(k);
+        if (sv && sv.trim()) {
+            tableParamKey = k;
+            rawTable = sv.trim();
+            inHash = false;
+            break;
+        }
+        const hv = hashParams.get(k);
+        if (hv && hv.trim()) {
+            tableParamKey = k;
+            rawTable = hv.trim();
+            inHash = true;
+            break;
+        }
+    }
+
+    if (!restId || !rawTable || !tableParamKey) {
+        console.log('[QR Split] Skipped — missing param:', { restId, rawTable, tableParamKey, url: window.location.href });
+        return;
+    }
+
+    const baseTable = rawTable
+        .replace(/^table\s*/i, '')
+        .replace(/^t(?=\d)/i, '')
+        .trim();
+
     if (!baseTable || /[A-D]$/i.test(baseTable)) return;
 
+    const apiBase = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL)
+        ? String(API_BASE_URL).replace(/\/+$/, '')
+        : ((!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+            ? 'https://order-track-qibw.onrender.com'
+            : window.location.origin.replace(/\/+$/, ''));
+
     try {
-        const url = `${apiBase}/api/tables/splits?restaurantId=${encodeURIComponent(restaurantId)}&table=${encodeURIComponent(baseTable)}`;
-        const res = await fetch(url);
-        if (!res.ok) return;
+        const apiUrl = `${apiBase}/api/tables/splits?restaurantId=${encodeURIComponent(restId)}&table=${encodeURIComponent(baseTable)}`;
+        const res = await fetch(apiUrl, { cache: 'no-store' });
+        if (!res.ok) {
+            console.warn('[QR Split] API failed:', res.status);
+            return;
+        }
+
         const data = await res.json();
-        const splits = (data?.splits || []).map(r => String(r.split_name || r).trim()).filter(Boolean);
+        const splits = (Array.isArray(data?.splits) ? data.splits : [])
+            .map(item => String((typeof item === 'object' && item !== null ? item.split_name : item) || '').trim())
+            .filter(Boolean);
+
+        console.log('[QR Split] Loaded:', { restId, baseTable, splits });
         if (splits.length === 0) return;
 
-        const overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(47,36,32,0.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+        const showPopup = () => {
+            if (document.getElementById('qrSplitPickerOverlay')) return;
 
-        const card = document.createElement('div');
-        card.style.cssText = 'background:#FFFFFF;border-radius:18px;padding:20px;max-width:340px;width:100%;text-align:center;font-family:sans-serif;box-shadow:0 12px 28px rgba(0,0,0,0.2);';
+            const overlay = document.createElement('div');
+            overlay.id = 'qrSplitPickerOverlay';
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(47,36,32,0.58);display:flex;align-items:center;justify-content:center;padding:16px;';
 
-        const heading = document.createElement('h3');
-        heading.style.cssText = 'margin:0 0 6px;font-size:17px;color:#2F2420;';
-        heading.textContent = `Table ${baseTable} Split Hoyeche`;
+            const card = document.createElement('div');
+            card.style.cssText = 'background:#FFFFFF;border:1px solid #DFC8BF;border-radius:18px;padding:20px;max-width:340px;width:100%;text-align:center;font-family:system-ui,sans-serif;box-shadow:0 12px 28px rgba(47,36,32,0.22);';
 
-        const sub = document.createElement('p');
-        sub.style.cssText = 'margin:0 0 14px;font-size:12.5px;color:#6E5B54;';
-        sub.textContent = 'Apnar table part select korun:';
+            const title = document.createElement('h3');
+            title.style.cssText = 'margin:0 0 6px;font-size:18px;font-weight:800;color:#2F2420;';
+            title.textContent = `Table ${baseTable} Split Hoyeche`;
 
-        const btnWrap = document.createElement('div');
-        btnWrap.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;';
+            const sub = document.createElement('p');
+            sub.style.cssText = 'margin:0 0 14px;font-size:12.5px;color:#6E5B54;';
+            sub.textContent = 'Apnar table part select korun:';
 
-        splits.forEach(splitName => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.textContent = `Table ${splitName}`;
-            btn.style.cssText = 'padding:12px;border-radius:12px;border:none;background:#973311;color:#FFFFFF;font-weight:700;font-size:14px;cursor:pointer;';
-            btn.addEventListener('click', () => {
-                overlay.remove();
-                onSelectSplit(splitName);
+            const btnWrap = document.createElement('div');
+            btnWrap.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;';
+
+            splits.forEach(splitName => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = `Table ${splitName}`;
+                btn.style.cssText = 'padding:12px 10px;border-radius:12px;border:none;background:#973311;color:#FFFFFF;font-weight:700;font-size:14px;cursor:pointer;';
+                btn.addEventListener('click', () => {
+                    if (inHash) {
+                        const [hashPath, hq = ''] = window.location.hash.split('?');
+                        const hp = new URLSearchParams(hq);
+                        hp.set(tableParamKey, splitName);
+                        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hashPath}?${hp.toString()}`);
+                        window.location.reload();
+                    } else {
+                        const nextUrl = new URL(window.location.href);
+                        nextUrl.searchParams.set(tableParamKey, splitName);
+                        window.location.replace(nextUrl.toString());
+                    }
+                });
+                btnWrap.appendChild(btn);
             });
-            btnWrap.appendChild(btn);
-        });
 
-        card.appendChild(heading);
-        card.appendChild(sub);
-        card.appendChild(btnWrap);
-        overlay.appendChild(card);
-        document.body.appendChild(overlay);
+            card.appendChild(title);
+            card.appendChild(sub);
+            card.appendChild(btnWrap);
+            overlay.appendChild(card);
+            document.body.appendChild(overlay);
+        };
+
+        if (document.body) {
+            showPopup();
+        } else {
+            document.addEventListener('DOMContentLoaded', showPopup, { once: true });
+        }
     } catch (err) {
-        console.warn('Split check failed:', err);
+        console.warn('[QR Split] Fetch error:', err);
     }
-}
-    </script>
+})();
+</script>
 </body>
 </html>
