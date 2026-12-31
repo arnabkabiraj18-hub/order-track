@@ -1,3 +1,4 @@
+// Kitchen SW v2
 self.addEventListener('install', () => {
     self.skipWaiting();
 });
@@ -7,20 +8,34 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-    if (event.request.method !== 'GET') return;
+    const req = event.request;
+    if (req.method !== 'GET') return;
 
-    const url = new URL(event.request.url);
-    if (url.pathname.includes('/api/')) return;
+    let url;
+    try {
+        url = new URL(req.url);
+    } catch {
+        return;
+    }
+
+    // API, Socket.IO polling ar external CDN/fonts bypass koro
+    if (
+        url.origin !== self.location.origin ||
+        url.pathname.includes('/api/') ||
+        url.pathname.includes('/socket.io/')
+    ) {
+        return;
+    }
 
     event.respondWith(
-        fetch(event.request).catch(() => {
-            if (event.request.mode === 'navigate') {
+        fetch(req).catch(() => {
+            if (req.mode === 'navigate') {
                 return new Response(
                     '<h2 style="font-family:sans-serif;text-align:center;margin-top:40px;">Internet connection nei. Online hole refresh korun.</h2>',
                     { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
                 );
             }
-            return new Response('', { status: 503 });
+            return new Response('', { status: 503, statusText: 'Service Unavailable' });
         })
     );
 });
