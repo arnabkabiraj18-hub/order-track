@@ -959,7 +959,7 @@ html, body {
    RESPONSIVE GRID
    ========================= */
 @media (min-width: 640px) {
-    .wd-menu-list, #wdMenuList {
+    .wd-menu-list, #wdMenuList, #menuDishesList {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 12px;
@@ -976,22 +976,7 @@ html, body {
     }
 }
 
-.wd-table-ordered {
-    background-color: #FEF3DC !important;
-    border: 1.6px solid #D97706 !important;
-}
-.wd-table-ordered .wd-t-status,
-.wd-table-ordered .wd-t-icon {
-    color: #9A4A06 !important;
-}
-
-.wd-tpill-amber {
-    background-color: #D97706 !important;
-}
-
-.wd-table-overstay {
-    box-shadow: 0 0 0 2px rgba(179, 29, 29, 0.35), 0 4px 10px rgba(179, 29, 29, 0.14) !important;
-}
+/* Optional: 30+ min Food Ready time pill pulse effect */
 .wd-table-overstay .wd-tpill-red {
     animation: wdOverstayPulse 1.4s ease-in-out infinite;
 }
@@ -1141,6 +1126,48 @@ html, body {
     cursor: pointer !important;
     flex-shrink: 0 !important;
     box-shadow: none !important;
+}
+
+@media (min-width: 640px) {
+    .wd-menu-list, #wdMenuList {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+    .wd-table-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+    }
+}
+@media (min-width: 1024px) {
+    .wd-table-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+    }
+}
+
+.wd-table-ordered {
+    background-color: #FEF3DC !important;
+    border: 1.6px solid #D97706 !important;
+}
+.wd-table-ordered .wd-t-status,
+.wd-table-ordered .wd-t-icon {
+    color: #9A4A06 !important;
+}
+
+.wd-tpill-amber {
+    background-color: #D97706 !important;
+}
+
+.wd-table-overstay {
+    box-shadow: 0 0 0 2px rgba(179, 29, 29, 0.35), 0 4px 10px rgba(179, 29, 29, 0.14) !important;
+}
+.wd-table-overstay .wd-tpill-red {
+    animation: wdOverstayPulse 1.4s ease-in-out infinite;
+}
+@keyframes wdOverstayPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.65; }
 }
     </style>
 
@@ -2872,33 +2899,92 @@ if (!window._waiterTableTimerStarted) {
         }
 
         function renderDishes() {
-            const list = document.getElementById('menuDishesList');
-            if (!list) return;
-            list.innerHTML = "";
-            for (let k in rawDishes) {
-                const d = rawDishes[k];
-                if (d.available !== false) {
-                    const isVeg = (d.diet_type || d.type) === 'veg';
-                    const isPantry = d.is_pantry === true || isDirectPantryItem(d.name, d.category);
+    const list = document.getElementById('menuDishesList');
+    if (!list) return;
 
-                    list.innerHTML += `
-                        <div class="bg-card p-3 rounded-2xl border border-border-ui flex items-center justify-between shadow-xs">
-                            <div class="flex items-center gap-2">
-                                <span class="w-2.5 h-2.5 rounded-xs ${isVeg ? 'bg-secondary' : 'bg-primary'} inline-block"></span>
-                                <div>
-                                    <div class="flex items-center gap-1.5">
-                                        <h4 class="font-bold text-xs">${d.name}</h4>
-                                        ${isPantry ? `<span class="px-1.5 py-0.2 bg-blue-100 text-blue-800 text-[8px] font-bold rounded">Pantry</span>` : ''}
-                                    </div>
-                                    <span class="text-xs text-primary font-bold">₹${d.price}</span>
-                                </div>
-                            </div>
-                            <button type="button" onclick="addToCart('${d.name.replace(/'/g, "\\'")}', ${d.price}, '${d.category || ''}')" class="w-8 h-8 rounded-xl bg-primary text-white font-bold text-sm shadow-xs active:scale-95">+</button>
-                        </div>
-                    `;
-                }
-            }
+    list.classList.add('wd-menu-list');
+    list.innerHTML = '';
+
+    const dishesObj = (typeof rawDishes !== 'undefined' && rawDishes && typeof rawDishes === 'object')
+        ? rawDishes
+        : {};
+    const fragment = document.createDocumentFragment();
+    let renderedCount = 0;
+
+    Object.values(dishesObj).forEach(d => {
+        if (!d || d.available === false) return;
+
+        const dishName = String(d.name ?? '').trim();
+        const dishPrice = Number(d.price) || 0;
+        const dishCategory = String(d.category ?? '');
+        const isVeg = String(d.diet_type || d.type || '').trim().toLowerCase() === 'veg';
+        const isPantry = d.is_pantry === true || (
+            typeof isDirectPantryItem === 'function' && isDirectPantryItem(dishName, dishCategory)
+        );
+
+        const card = document.createElement('div');
+        card.className = 'wd-dish-card';
+
+        const left = document.createElement('div');
+        left.className = 'wd-dish-left';
+
+        const mark = document.createElement('span');
+        mark.className = isVeg ? 'wd-veg-mark' : 'wd-nonveg-mark';
+        mark.setAttribute('aria-label', isVeg ? 'Veg' : 'Non-Veg');
+
+        const info = document.createElement('div');
+        info.className = 'wd-dish-info';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'wd-dish-title-row';
+
+        const nameEl = document.createElement('h4');
+        nameEl.className = 'wd-dish-name';
+        nameEl.textContent = dishName;
+        titleRow.appendChild(nameEl);
+
+        if (isPantry) {
+            const pantryBadge = document.createElement('span');
+            pantryBadge.className = 'wd-pantry-pill';
+            pantryBadge.textContent = 'Pantry';
+            titleRow.appendChild(pantryBadge);
         }
+
+        const priceEl = document.createElement('p');
+        priceEl.className = 'wd-dish-price';
+        priceEl.textContent = `₹${dishPrice.toFixed(2)}`;
+
+        info.appendChild(titleRow);
+        info.appendChild(priceEl);
+        left.appendChild(mark);
+        left.appendChild(info);
+
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'wd-plus-btn';
+        addBtn.setAttribute('aria-label', `Add ${dishName}`);
+        addBtn.textContent = '+';
+        addBtn.addEventListener('click', () => {
+            if (typeof addToCart === 'function') {
+                addToCart(dishName, dishPrice, dishCategory);
+            }
+        });
+
+        card.appendChild(left);
+        card.appendChild(addBtn);
+        fragment.appendChild(card);
+        renderedCount++;
+    });
+
+    if (renderedCount === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'wd-menu-empty';
+        empty.textContent = 'Kono dish available nei.';
+        fragment.appendChild(empty);
+    }
+
+    list.appendChild(fragment);
+}
 
         function filterMenu() {
             const q = document.getElementById('menuSearch').value.toLowerCase();
