@@ -1169,6 +1169,132 @@ html, body {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.65; }
 }
+
+/* Menu Dish Cards — Stitch exact horizontal compact layout */
+#menuDishesList,
+#menuDishesList.wd-menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px !important;
+    padding-bottom: 14px;
+}
+
+#menuDishesList .wd-dish-card {
+    display: flex;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid #EBDAD2 !important;
+    border-radius: 16px !important;
+    padding: 13px 14px !important;
+    box-shadow: 0 2px 8px rgba(47, 36, 32, 0.05) !important;
+}
+
+/* Ei rule-tai icon-ke name-er bam-dike pashapashi rakhbe */
+#menuDishesList .wd-dish-left {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 12px !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+}
+
+#menuDishesList .wd-veg-mark,
+#menuDishesList .wd-nonveg-mark {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 18px !important;
+    height: 18px !important;
+    min-width: 18px !important;
+    border-radius: 4px !important;
+    background-color: #FFFFFF !important;
+    flex-shrink: 0 !important;
+    margin: 0 !important;
+}
+
+#menuDishesList .wd-veg-mark {
+    border: 1.6px solid #036C4F !important;
+}
+#menuDishesList .wd-veg-mark::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background-color: #036C4F !important;
+}
+
+#menuDishesList .wd-nonveg-mark {
+    border: 1.6px solid #B31D1D !important;
+}
+#menuDishesList .wd-nonveg-mark::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background-color: #B31D1D !important;
+}
+
+#menuDishesList .wd-dish-info {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    gap: 2px !important;
+    margin: 0 !important;
+}
+
+#menuDishesList .wd-dish-name {
+    font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif !important;
+    font-size: 14.5px !important;
+    font-weight: 700 !important;
+    color: #2F2420 !important;
+    margin: 0 !important;
+    line-height: 1.25 !important;
+}
+
+#menuDishesList .wd-dish-price {
+    font-family: 'Red Hat Mono', monospace !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: #5C4942 !important;
+    margin: 0 !important;
+    line-height: 1.2 !important;
+}
+
+/* Clearly visible blush circular '+' button (Stitch match) */
+#menuDishesList .wd-plus-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 9999px !important;
+    background-color: #FDF0EA !important;
+    border: 1.2px solid #EBCFC3 !important;
+    color: #973311 !important;
+    font-size: 21px !important;
+    font-weight: 500 !important;
+    line-height: 1 !important;
+    flex-shrink: 0 !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+}
+
+#menuDishesList .wd-plus-btn:active {
+    transform: scale(0.92);
+    background-color: #F6DDD2 !important;
+}
     </style>
 
     <!-- Backend Socket.io Client Engine -->
