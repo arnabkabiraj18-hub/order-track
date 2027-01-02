@@ -3264,6 +3264,19 @@ async function syncSplitsFromServer() {
     }
 }
 
+function tableHasActiveOrdersLocal(tableKey) {
+    const ordersObj = (typeof rawOrders !== 'undefined' && rawOrders && typeof rawOrders === 'object') ? rawOrders : {};
+    const finished = ['completed', 'voided', 'cancelled', 'canceled', 'closed'];
+    const targetNorm = normalizeSplitBaseKey(tableKey).toUpperCase();
+
+    return Object.values(ordersObj).some(o => {
+        if (!o) return false;
+        const oNorm = normalizeSplitBaseKey(o.table_no ?? o.tableNo ?? '').toUpperCase();
+        const st = String(o.status || '').trim().toLowerCase();
+        return oNorm === targetNorm && !finished.includes(st);
+    });
+}
+
 async function executeTableSplit() {
     const rawBase = document.getElementById('splitBaseTableSelect')?.value || '';
     const baseKey = normalizeSplitBaseKey(rawBase);
@@ -3280,11 +3293,8 @@ async function executeTableSplit() {
         subTables.push(`${baseKey}${alphabet[i]}`);
     }
 
+    const wasRunning = tableHasActiveOrdersLocal(baseKey);
     const map = getMutableSplitMap();
-    const prevSplits = Array.isArray(map[baseKey]) ? [...map[baseKey]] : [];
-
-    // Purono split count besi hole (jemon 4 theke 2 korle) extra split server theke muche dewa
-    const removedSubs = prevSplits.filter(s => !subTables.includes(s));
 
     map[baseKey] = subTables;
     if (rawBase && rawBase !== baseKey) delete map[rawBase];
@@ -3295,39 +3305,47 @@ async function executeTableSplit() {
     if (typeof closeTableSplitManagerModal === 'function') closeTableSplitManagerModal();
     if (typeof renderTableGrid === 'function') renderTableGrid();
 
-    // Backend sync (QR scan & onno phone-e dekhate)
     let syncedToServer = false;
+    let migratedOrders = 0;
+    let lockedSplit = null;
+
     try {
         const { restId, base, headers } = getSplitApiContext();
-        for (const oldSub of removedSubs) {
-            await fetch(`${base}/api/tables/split/${encodeURIComponent(oldSub)}?restaurantId=${encodeURIComponent(restId)}`, {
-                method: 'DELETE',
-                headers
-            }).catch(() => {});
-        }
         const res = await fetch(`${base}/api/tables/split`, {
             method: 'POST',
             headers,
             body: JSON.stringify({
                 restaurantId: restId,
                 parentTable: baseKey,
-                splits: subTables
+                splits: subTables,
+                wasRunning
             })
         });
-        syncedToServer = res.ok;
-        if (!res.ok) {
+
+        if (res.ok) {
+            const data = await res.json();
+            syncedToServer = true;
+            migratedOrders = Number(data?.migratedOrders || 0);
+            lockedSplit = data?.lockedSplit || null;
+            if (typeof fetchAllWaiterData === 'function') {
+                await fetchAllWaiterData();
+            }
+        } else {
             const errText = await res.text().catch(() => '');
-            console.warn(`Split backend sync failed (${res.status}): ${errText}. Saved locally only.`);
+            console.warn(`Split backend sync failed (${res.status}): ${errText}`);
         }
     } catch (err) {
-        console.warn('Split backend network error (saved locally):', err);
+        console.warn('Split backend network error:', err);
     }
 
-    alert(
-        syncedToServer
-            ? `✅ Table ${baseKey} split into: ${subTables.join(', ')} (QR & Waiter synced)!`
-            : `✅ Table ${baseKey} split into: ${subTables.join(', ')} (ei phone-e saved; QR-e dekhate server route add korte hobe).`
-    );
+    if (syncedToServer) {
+        const extraMsg = (lockedSplit || migratedOrders > 0)
+            ? `\nAger running order (${migratedOrders}) ${lockedSplit || subTables[0]}-te shift hoyeche ar lock kora hoyeche.`
+            : '';
+        alert(`✅ Table ${baseKey} split into: ${subTables.join(', ')}!${extraMsg}`);
+    } else {
+        alert(`⚠️ Table ${baseKey} split locally saved, kintu server sync fail hoyeche.`);
+    }
 }
 
 async function revertTableSplit() {
@@ -3353,14 +3371,19 @@ async function revertTableSplit() {
     if (typeof closeTableSplitManagerModal === 'function') closeTableSplitManagerModal();
     if (typeof renderTableGrid === 'function') renderTableGrid();
 
-    // Backend thekeo split remove
     try {
         const { restId, base, headers } = getSplitApiContext();
-        for (const sub of prevSplits) {
-            await fetch(`${base}/api/tables/split/${encodeURIComponent(sub)}?restaurantId=${encodeURIComponent(restId)}`, {
-                method: 'DELETE',
-                headers
-            }).catch(() => {});
+        const res = await fetch(`${base}/api/tables/split/merge`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                restaurantId: restId,
+                parentTable: baseKey,
+                splits: prevSplits
+            })
+        });
+        if (res.ok && typeof fetchAllWaiterData === 'function') {
+            await fetchAllWaiterData();
         }
     } catch (err) {
         console.warn('Revert split backend error:', err);
@@ -3368,14 +3391,6 @@ async function revertTableSplit() {
 
     alert(`Table ${baseKey} merged back to a single table.`);
 }
-
-// Page load-e saved split restore + server sync
-document.addEventListener('DOMContentLoaded', () => {
-    restoreActiveSplitMapFromStorage();
-    syncActiveSplitsToTargetDropdown();
-    if (typeof renderTableGrid === 'function') renderTableGrid();
-    syncSplitsFromServer();
-});
 
 
         function logoutDevice() {

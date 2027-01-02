@@ -1472,16 +1472,29 @@ app.post(['/api/orders', '/api/public/orders'], async (req, res) => {
 //==================== SPLIT TABLE ==============================
 let tableSplitsReady = false;
 
+function normalizeSplitBaseServer(raw) {
+    return String(raw ?? '')
+        .replace(/^table\s*/i, '')
+        .replace(/^t(?=\d)/i, '')
+        .trim();
+}
+
 async function ensureTableSplitsSchema() {
     if (tableSplitsReady) return;
+    // 'pool' er jaygay tomar server.js-er working DB variable naam bosao
     await pool.query(`
         CREATE TABLE IF NOT EXISTS table_splits (
             id SERIAL PRIMARY KEY,
             restaurant_id TEXT NOT NULL,
             parent_table TEXT NOT NULL,
             split_name TEXT NOT NULL,
+            is_running_locked BOOLEAN NOT NULL DEFAULT FALSE,
             UNIQUE (restaurant_id, split_name)
         )
+    `);
+    await pool.query(`
+        ALTER TABLE table_splits
+        ADD COLUMN IF NOT EXISTS is_running_locked BOOLEAN NOT NULL DEFAULT FALSE
     `);
     tableSplitsReady = true;
 }
@@ -1490,20 +1503,37 @@ app.get('/api/tables/splits', async (req, res) => {
     try {
         await ensureTableSplitsSchema();
         const restId = String(req.headers['x-restaurant-id'] || req.query.restaurantId || '').trim();
-        const parentTable = String(req.query.table || '').replace(/^table\s*/i, '').replace(/^t(?=\d)/i, '').trim();
+        const parentTable = normalizeSplitBaseServer(req.query.table || '');
         if (!restId) return res.status(400).json({ error: 'restaurantId missing' });
 
-        const rows = parentTable
-            ? (await pool.query(
-                'SELECT parent_table, split_name FROM table_splits WHERE restaurant_id = $1 AND parent_table = $2 ORDER BY split_name ASC',
+        const result = parentTable
+            ? await pool.query(
+                `SELECT parent_table, split_name, is_running_locked
+                 FROM table_splits
+                 WHERE restaurant_id = $1 AND parent_table = $2
+                 ORDER BY split_name ASC`,
                 [restId, parentTable]
-            )).rows
-            : (await pool.query(
-                'SELECT parent_table, split_name FROM table_splits WHERE restaurant_id = $1 ORDER BY parent_table, split_name ASC',
+            )
+            : await pool.query(
+                `SELECT parent_table, split_name, is_running_locked
+                 FROM table_splits
+                 WHERE restaurant_id = $1
+                 ORDER BY parent_table, split_name ASC`,
                 [restId]
-            )).rows;
+            );
 
-        res.json({ splits: rows });
+        const rows = result.rows || [];
+        const lockedRow = parentTable ? rows.find(r => r.is_running_locked === true) : null;
+        const availableSplits = parentTable
+            ? rows.filter(r => !r.is_running_locked).map(r => r.split_name)
+            : [];
+
+        res.json({
+            splits: rows,
+            parentTable: parentTable || null,
+            lockedSplit: lockedRow ? lockedRow.split_name : null,
+            availableSplits
+        });
     } catch (err) {
         console.error('GET /api/tables/splits error:', err);
         res.status(500).json({ error: err.message });
@@ -1514,27 +1544,152 @@ app.post('/api/tables/split', async (req, res) => {
     try {
         await ensureTableSplitsSchema();
         const restId = String(req.headers['x-restaurant-id'] || req.body?.restaurantId || '').trim();
-        const parentTable = String(req.body?.parentTable || '').replace(/^table\s*/i, '').replace(/^t(?=\d)/i, '').trim();
-        const splits = Array.isArray(req.body?.splits) ? req.body.splits : [];
+        const parentTable = normalizeSplitBaseServer(req.body?.parentTable || '');
+        const cleanSplits = Array.from(
+            new Set(
+                (Array.isArray(req.body?.splits) ? req.body.splits : [])
+                    .map(s => String(s || '').trim())
+                    .filter(Boolean)
+            )
+        ).sort();
 
-        if (!restId || !parentTable || splits.length === 0) {
+        if (!restId || !parentTable || cleanSplits.length < 2) {
             return res.status(400).json({ error: 'Invalid split payload' });
         }
 
-        for (const s of splits) {
-            const cleanSplit = String(s).trim();
-            if (!cleanSplit) continue;
+        const firstSplit = cleanSplits[0]; // e.g. '1A'
+
+        // Age thekei 1A locked chhilo kina (2-way theke 3-way split korar khetre)
+        const existingRes = await pool.query(
+            `SELECT split_name, is_running_locked
+             FROM table_splits
+             WHERE restaurant_id = $1 AND parent_table = $2`,
+            [restId, parentTable]
+        );
+        const alreadyLocked = (existingRes.rows || []).some(
+            r => r.split_name === firstSplit && r.is_running_locked === true
+        );
+
+        // Parent table-e running order thakle segulo 1A-te shift koro
+        // NOTE: Tomar orders table ba column naam alada hole nicher 2-to query update koro
+        let migratedOrders = 0;
+        const moveOrdersRes = await pool.query(
+            `UPDATE orders
+             SET table_no = $1
+             WHERE restaurant_id = $2
+               AND UPPER(REGEXP_REPLACE(TRIM(table_no::text), '^T', '', 'i')) = UPPER($3)
+               AND LOWER(COALESCE(status, '')) NOT IN ('completed', 'voided', 'cancelled', 'canceled', 'closed')`,
+            [firstSplit, restId, parentTable]
+        );
+        migratedOrders = moveOrdersRes.rowCount || 0;
+
+        // Active calls-o (bill request etc.) 1A-te shift koro (calls table na thakle crash korbe na)
+        try {
             await pool.query(
-                `INSERT INTO table_splits (restaurant_id, parent_table, split_name)
-                 VALUES ($1, $2, $3)
-                 ON CONFLICT (restaurant_id, split_name) DO NOTHING`,
-                [restId, parentTable, cleanSplit]
+                `UPDATE calls
+                 SET table_no = $1
+                 WHERE restaurant_id = $2
+                   AND UPPER(REGEXP_REPLACE(TRIM(table_no::text), '^T', '', 'i')) = UPPER($3)
+                   AND LOWER(COALESCE(status, 'pending')) NOT IN ('resolved', 'completed', 'done')`,
+                [firstSplit, restId, parentTable]
+            );
+        } catch (callErr) {
+            console.warn('Calls migration skipped:', callErr.message);
+        }
+
+        const lockFirstSplit = alreadyLocked || migratedOrders > 0 || req.body?.wasRunning === true;
+
+        // Bad dewa purono sub-table row delete koro
+        await pool.query(
+            `DELETE FROM table_splits
+             WHERE restaurant_id = $1
+               AND parent_table = $2
+               AND NOT (split_name = ANY($3::text[]))`,
+            [restId, parentTable, cleanSplits]
+        );
+
+        for (let i = 0; i < cleanSplits.length; i++) {
+            const splitName = cleanSplits[i];
+            const isLocked = lockFirstSplit && i === 0;
+            await pool.query(
+                `INSERT INTO table_splits (restaurant_id, parent_table, split_name, is_running_locked)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (restaurant_id, split_name)
+                 DO UPDATE SET parent_table = EXCLUDED.parent_table,
+                               is_running_locked = EXCLUDED.is_running_locked`,
+                [restId, parentTable, splitName, isLocked]
             );
         }
 
-        res.json({ ok: true, parentTable, splits });
+        res.json({
+            ok: true,
+            parentTable,
+            splits: cleanSplits,
+            migratedTo: lockFirstSplit ? firstSplit : null,
+            migratedOrders,
+            lockedSplit: lockFirstSplit ? firstSplit : null
+        });
     } catch (err) {
         console.error('POST /api/tables/split error:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/tables/split/merge', async (req, res) => {
+    try {
+        await ensureTableSplitsSchema();
+        const restId = String(req.headers['x-restaurant-id'] || req.body?.restaurantId || '').trim();
+        const parentTable = normalizeSplitBaseServer(req.body?.parentTable || '');
+        if (!restId || !parentTable) {
+            return res.status(400).json({ error: 'Missing params' });
+        }
+
+        const existingRes = await pool.query(
+            `SELECT split_name FROM table_splits WHERE restaurant_id = $1 AND parent_table = $2`,
+            [restId, parentTable]
+        );
+        const subNames = Array.from(
+            new Set([
+                ...(existingRes.rows || []).map(r => String(r.split_name).trim()),
+                ...(Array.isArray(req.body?.splits) ? req.body.splits.map(s => String(s).trim()) : [])
+            ].filter(Boolean))
+        );
+
+        let movedBack = 0;
+        if (subNames.length > 0) {
+            const normSubs = subNames.map(s => s.replace(/^T/i, '').toUpperCase());
+            const moveBackRes = await pool.query(
+                `UPDATE orders
+                 SET table_no = $1
+                 WHERE restaurant_id = $2
+                   AND UPPER(REGEXP_REPLACE(TRIM(table_no::text), '^T', '', 'i')) = ANY($3::text[])
+                   AND LOWER(COALESCE(status, '')) NOT IN ('completed', 'voided', 'cancelled', 'canceled', 'closed')`,
+                [parentTable, restId, normSubs]
+            );
+            movedBack = moveBackRes.rowCount || 0;
+
+            try {
+                await pool.query(
+                    `UPDATE calls
+                     SET table_no = $1
+                     WHERE restaurant_id = $2
+                       AND UPPER(REGEXP_REPLACE(TRIM(table_no::text), '^T', '', 'i')) = ANY($3::text[])
+                       AND LOWER(COALESCE(status, 'pending')) NOT IN ('resolved', 'completed', 'done')`,
+                    [parentTable, restId, normSubs]
+                );
+            } catch (callErr) {
+                console.warn('Calls merge skipped:', callErr.message);
+            }
+        }
+
+        await pool.query(
+            `DELETE FROM table_splits WHERE restaurant_id = $1 AND parent_table = $2`,
+            [restId, parentTable]
+        );
+
+        res.json({ ok: true, parentTable, movedBack });
+    } catch (err) {
+        console.error('POST /api/tables/split/merge error:', err);
         res.status(500).json({ error: err.message });
     }
 });

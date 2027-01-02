@@ -1590,7 +1590,9 @@ if (typeof io === 'function') {
                         },
                         body: JSON.stringify(payload)
                     });
-                    if (!res.ok) failedCount++;
+                    if (typeof window.markCustomerOrderedTable === 'function') {
+                        window.markCustomerOrderedTable(currentTable); // tomar current table variable-ta dio
+                    }
                 } catch (e) {
                     console.error('Order submit error:', e);
                     failedCount++;
@@ -2396,6 +2398,284 @@ if (typeof io === 'function') {
     } catch (err) {
         console.warn('[QR Split] Fetch error:', err);
     }
+})();
+</script>
+<script>
+(function setupQrSplitRouting() {
+    const ORDER_MARKER_TTL_MS = 6 * 60 * 60 * 1000; // 6 ghonta valid
+
+    function getOrderedKey(restId) {
+        return `QR_ORDERED_TABLES_${restId}`;
+    }
+    function getAssignedKey(restId, baseTable) {
+        return `QR_ASSIGNED_SPLIT_${restId}_${baseTable}`;
+    }
+    function readJson(key, fallback) {
+        try {
+            const v = JSON.parse(localStorage.getItem(key) || 'null');
+            return v && typeof v === 'object' ? v : fallback;
+        } catch {
+            return fallback;
+        }
+    }
+
+    // Order place successful hole ei function call korte hobe
+    window.markCustomerOrderedTable = function (tableVal, explicitRestId) {
+        const params = new URLSearchParams(window.location.search);
+        const restId = String(
+            explicitRestId ||
+            params.get('restaurantId') ||
+            params.get('restId') ||
+            localStorage.getItem('restaurantId') ||
+            ''
+        ).trim();
+        const t = String(tableVal || params.get('table') || params.get('tableNo') || '')
+            .replace(/^table\s*/i, '')
+            .replace(/^t(?=\d)/i, '')
+            .trim()
+            .toUpperCase();
+        if (!restId || !t) return;
+
+        const map = readJson(getOrderedKey(restId), {});
+        map[t] = Date.now();
+        localStorage.setItem(getOrderedKey(restId), JSON.stringify(map));
+    };
+
+    function hasActiveOrderMarker(restId, tableList) {
+        const map = readJson(getOrderedKey(restId), {});
+        const now = Date.now();
+        return tableList.some(t => {
+            const ts = Number(map[String(t).toUpperCase()] || 0);
+            return ts > 0 && (now - ts) < ORDER_MARKER_TTL_MS;
+        });
+    }
+
+    function getSavedAssignedSplit(restId, baseTable) {
+        const obj = readJson(getAssignedKey(restId, baseTable), null);
+        if (!obj || !obj.split) return '';
+        if ((Date.now() - Number(obj.ts || 0)) > ORDER_MARKER_TTL_MS) {
+            localStorage.removeItem(getAssignedKey(restId, baseTable));
+            return '';
+        }
+        return String(obj.split).trim();
+    }
+
+    function saveAssignedSplit(restId, baseTable, splitName) {
+        localStorage.setItem(getAssignedKey(restId, baseTable), JSON.stringify({
+            split: splitName,
+            ts: Date.now()
+        }));
+    }
+
+    async function runSplitCheck() {
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashQuery = window.location.hash.includes('?')
+            ? window.location.hash.split('?').slice(1).join('?')
+            : '';
+        const hashParams = new URLSearchParams(hashQuery);
+
+        const restKeys = ['restaurantId', 'restId', 'restaurant_id', 'rest_id', 'restaurant', 'rest', 'res', 'rid', 'r'];
+        let restId = '';
+        for (const k of restKeys) {
+            const v = searchParams.get(k) || hashParams.get(k);
+            if (v && v.trim()) {
+                restId = v.trim();
+                break;
+            }
+        }
+        if (!restId) {
+            restId = String(
+                (typeof RESTAURANT_ID !== 'undefined' && RESTAURANT_ID) ||
+                localStorage.getItem('restaurantId') ||
+                sessionStorage.getItem('CV_LOGGED_REST_ID') ||
+                sessionStorage.getItem('CV_DEVICE_REST_ID') ||
+                ''
+            ).trim();
+        }
+
+        const tableKeys = ['table', 'tableNo', 'table_no', 'tableNumber', 'table_number', 'tableId', 'table_id', 'tbl', 't'];
+        let tableParamKey = '';
+        let rawTable = '';
+        let inHash = false;
+        for (const k of tableKeys) {
+            const sv = searchParams.get(k);
+            if (sv && sv.trim()) {
+                tableParamKey = k;
+                rawTable = sv.trim();
+                inHash = false;
+                break;
+            }
+            const hv = hashParams.get(k);
+            if (hv && hv.trim()) {
+                tableParamKey = k;
+                rawTable = hv.trim();
+                inHash = true;
+                break;
+            }
+        }
+
+        if (!restId || !rawTable || !tableParamKey) return;
+
+        const cleanTable = rawTable
+            .replace(/^table\s*/i, '')
+            .replace(/^t(?=\d)/i, '')
+            .trim()
+            .toUpperCase();
+
+        const isSubTable = /[A-D]$/.test(cleanTable);
+        const baseTable = isSubTable ? cleanTable.slice(0, -1) : cleanTable;
+        if (!baseTable) return;
+
+        const redirectToTable = (targetSplit) => {
+            if (!targetSplit || targetSplit.toUpperCase() === cleanTable) return;
+            if (inHash) {
+                const [hashPath, hq = ''] = window.location.hash.split('?');
+                const hp = new URLSearchParams(hq);
+                hp.set(tableParamKey, targetSplit);
+                window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hashPath}?${hp.toString()}`);
+                window.location.reload();
+            } else {
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.set(tableParamKey, targetSplit);
+                window.location.replace(nextUrl.toString());
+            }
+        };
+
+        const apiBase = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL)
+            ? String(API_BASE_URL).replace(/\/+$/, '')
+            : ((!window.location.origin || window.location.origin === 'null' || window.location.origin.includes('localhost'))
+                ? 'https://order-track-qibw.onrender.com'
+                : window.location.origin.replace(/\/+$/, ''));
+
+        try {
+            const url = `${apiBase}/api/tables/splits?restaurantId=${encodeURIComponent(restId)}&table=${encodeURIComponent(baseTable)}`;
+            const res = await fetch(url, { cache: 'no-store' });
+            if (!res.ok) return;
+
+            const data = await res.json();
+            const allSplits = (Array.isArray(data?.splits) ? data.splits : [])
+                .map(item => String((typeof item === 'object' && item !== null ? item.split_name : item) || '').trim())
+                .filter(Boolean);
+
+            if (allSplits.length === 0) {
+                localStorage.removeItem(getAssignedKey(restId, baseTable));
+                return;
+            }
+
+            const lockedSplit = data?.lockedSplit ? String(data.lockedSplit).trim().toUpperCase() : null;
+            const availableSplits = lockedSplit
+                ? allSplits.filter(s => s.toUpperCase() !== lockedSplit)
+                : [...allSplits];
+
+            const isOriginalCustomer = lockedSplit
+                ? hasActiveOrderMarker(restId, [baseTable, lockedSplit])
+                : false;
+
+            // Case A: Jodi URL-e direct split (jemon 1A ba 1B) thake
+            if (isSubTable) {
+                // Kew manually locked 1A-te dhukte chaile (kintu se ager customer na hoy) -> block
+                if (lockedSplit && cleanTable === lockedSplit && !isOriginalCustomer) {
+                    const prevAssigned = getSavedAssignedSplit(restId, baseTable);
+                    if (prevAssigned && availableSplits.some(s => s.toUpperCase() === prevAssigned.toUpperCase())) {
+                        redirectToTable(prevAssigned);
+                        return;
+                    }
+                    if (availableSplits.length === 1) {
+                        saveAssignedSplit(restId, baseTable, availableSplits[0]);
+                        redirectToTable(availableSplits[0]);
+                        return;
+                    }
+                    if (availableSplits.length >= 2) {
+                        showPicker(baseTable, availableSplits, restId, redirectToTable);
+                        return;
+                    }
+                }
+                return;
+            }
+
+            // Case B: URL-e base table (jemon ?table=1) ache ar running table split hoyeche
+            if (lockedSplit) {
+                if (isOriginalCustomer) {
+                    redirectToTable(lockedSplit); // Ager customer -> auto 1A
+                    return;
+                }
+
+                const prevAssigned = getSavedAssignedSplit(restId, baseTable);
+                if (prevAssigned && availableSplits.some(s => s.toUpperCase() === prevAssigned.toUpperCase())) {
+                    redirectToTable(prevAssigned);
+                    return;
+                }
+
+                if (availableSplits.length === 1) {
+                    saveAssignedSplit(restId, baseTable, availableSplits[0]);
+                    redirectToTable(availableSplits[0]); // 2-way split -> popup chara auto 1B
+                    return;
+                }
+
+                if (availableSplits.length >= 2) {
+                    showPicker(baseTable, availableSplits, restId, redirectToTable); // 3-way split -> shudhu 1B, 1C
+                    return;
+                }
+                return;
+            }
+
+            // Case C: Free table split hoyeche -> sob option dekhao
+            showPicker(baseTable, allSplits, restId, redirectToTable);
+        } catch (err) {
+            console.warn('[QR Split] Fetch error:', err);
+        }
+    }
+
+    function showPicker(baseTable, options, restId, redirectToTable) {
+        const mount = () => {
+            if (document.getElementById('qrSplitPickerOverlay')) return;
+
+            const overlay = document.createElement('div');
+            overlay.id = 'qrSplitPickerOverlay';
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(47,36,32,0.58);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+            const card = document.createElement('div');
+            card.style.cssText = 'background:#FFFFFF;border:1px solid #DFC8BF;border-radius:18px;padding:20px;max-width:340px;width:100%;text-align:center;font-family:system-ui,sans-serif;box-shadow:0 12px 28px rgba(47,36,32,0.22);';
+
+            const title = document.createElement('h3');
+            title.style.cssText = 'margin:0 0 6px;font-size:18px;font-weight:800;color:#2F2420;';
+            title.textContent = `Table ${baseTable} Split Hoyeche`;
+
+            const sub = document.createElement('p');
+            sub.style.cssText = 'margin:0 0 14px;font-size:12.5px;color:#6E5B54;';
+            sub.textContent = 'Apnar table part select korun:';
+
+            const btnWrap = document.createElement('div');
+            btnWrap.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;';
+
+            options.forEach(splitName => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = `Table ${splitName}`;
+                btn.style.cssText = 'padding:12px 10px;border-radius:12px;border:none;background:#973311;color:#FFFFFF;font-weight:700;font-size:14px;cursor:pointer;';
+                btn.addEventListener('click', () => {
+                    saveAssignedSplit(restId, baseTable, splitName);
+                    overlay.remove();
+                    redirectToTable(splitName);
+                });
+                btnWrap.appendChild(btn);
+            });
+
+            card.appendChild(title);
+            card.appendChild(sub);
+            card.appendChild(btnWrap);
+            overlay.appendChild(card);
+            document.body.appendChild(overlay);
+        };
+
+        if (document.body) {
+            mount();
+        } else {
+            document.addEventListener('DOMContentLoaded', mount, { once: true });
+        }
+    }
+
+    runSplitCheck();
 })();
 </script>
 </body>
